@@ -1,0 +1,13 @@
+{
+ "id": "part3", "chapter": "3", "title": "Part 3 — Hyperparameters, gradient accumulation, and eight GPUs",
+ "questions": [
+  {"q": "You want to reproduce GPT-2's *training*, not just its architecture. Which paper do you read, and why?", "a": "GPT-3's. GPT-2 released weights but almost no training detail; GPT-3 documents the hyperparameters and the architectures are nearly the same.", "concept": "where the hyperparameters come from"},
+  {"q": "What is gradient clipping, and what specific failure is it insurance against?", "a": "Scaling all gradients down so their global norm ≤ 1.0. It stops one unlucky batch with a huge loss from shocking the model.", "concept": "gradient clipping"},
+  {"q": "Guess the shape of the learning-rate schedule used to train these models.", "a": "Linear warmup from near zero, then cosine decay down to 10 % of the maximum — GPT-3 warmed up over 375 M tokens.", "concept": "LR schedule"},
+  {"q": "Should weight decay apply to every parameter? If not, which ones would you exempt?", "a": "No — decay 2D+ tensors (matmul weights, embeddings) and exempt 1D ones (biases, LayerNorm scales and offsets).", "concept": "selective weight decay"},
+  {"q": "The recipe calls for a 0.5 M-token batch. Your GPU fits 16 K. What do you do — and what do you *not* do?", "a": "Gradient accumulation: 32 forward/backward passes, then one optimizer step. Do **not** just lower the batch size — it's coupled to the learning rate.", "concept": "gradient accumulation"},
+  {"q": "You accumulate gradients over 32 micro-batches and take one step. Something is now silently wrong. What?", "a": "Cross entropy reduces by *mean* but accumulation *sums*, so the 1/N normalizer is lost — divide the loss by `grad_accum_steps`.", "concept": "the mean/sum bug"},
+  {"q": "Eight GPUs, one model. Sketch how they collaborate on a single optimizer step.", "a": "One process per GPU on its own slice of data; at the end of the backward pass gradients are all-reduced to their average and that average lands on every rank.", "concept": "DDP"},
+  {"q": "With gradient accumulation *and* eight GPUs, what would be wasteful about the obvious implementation?", "a": "Synchronizing gradients after every micro-step. You only need the average once, on the last one.", "concept": "suppressing the sync"}
+ ]
+}

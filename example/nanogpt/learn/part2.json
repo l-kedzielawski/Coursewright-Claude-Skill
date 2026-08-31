@@ -1,0 +1,426 @@
+{
+ "id": "part2",
+ "title": "Part 2 — Making it fast: precision, compile, kernels",
+ "tldr": "The model is correct and the loop runs at **~1000 ms/step**. Six changes take it to **~93 ms**, about **11×**, and not one of them touches the math the network computes. The theme is that training is usually **memory-bandwidth-bound**, not FLOP-bound: the tensor cores spend most of their time waiting for data. So the wins come from carrying fewer bits (**TF32**, then **bfloat16**), making fewer round trips to memory (**torch.compile**'s kernel fusion, then **FlashAttention**, which does *more* FLOPs and is still faster), and choosing sizes CUDA likes (**50257 → 50304**). Always start by asking what the hardware offers and whether you are using it.",
+ "sections": [
+  {
+   "name": "Read the data sheet first",
+   "cards": [
+    {
+     "term": "The A100 80GB SXM numbers",
+     "lines": [
+      "**The A100 80GB SXM numbers** — what the hardware will give you, by precision.",
+      "- **How:** FP32 **19.5 TFLOPS** · TF32 **156 TFLOPS** (8×) · BF16/FP16 **312 TFLOPS** (16×).",
+      "- ⚠️ **Warning:** Nvidia's asterisked figures assume **sparsity**, which is not being used here. Read the non-sparsity column.",
+      "- **Why it matters:** PyTorch defaults *everything* — parameters and activations — to float32, and deep-learning training tolerates far less precision than that. Other workloads do not: FP64 exists on these cards for scientific computing.",
+      "- **vs.** INT8 is faster still but is for **inference**, not training: its spacing is uniform, and training wants a float representation to match the roughly normal distributions of weights and activations."
+     ]
+    },
+    {
+     "term": "Memory bandwidth is the real budget.",
+     "lines": [
+      "**Memory bandwidth is the real budget.**",
+      "- **Why:** capacity is not the only limit — there is a *rate* at which memory can be accessed, and many training workloads are bound by it. The tensor cores are idle much of the time simply because data cannot be fed to them fast enough.",
+      "- **e.g.** **~60 % hardware utilization is doing extremely well.** In a well-tuned run the multipliers are idle a large fraction of the time.",
+      "- **Intuition:** fewer bits per number is a double win — the arithmetic is faster *and* every byte moved is a byte that no longer has to be moved."
+     ]
+    },
+    {
+     "term": "Tensor core",
+     "lines": [
+      "**Tensor core** — an instruction, not a component you call.",
+      "- **How:** it performs a small (4 × 4) matrix multiply, with configurable input, accumulate and output precisions. Any larger matmul is decomposed into these.",
+      "- **Why it dominates:** a Transformer is almost entirely matrix multiplies hiding inside `nn.Linear`. At 124M the single biggest one is the **classifier, 768 → 50257** — it dwarfs everything else in the network."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "TF32: one line, ~3×",
+   "cards": [
+    {
+     "term": "TF32",
+     "lines": [
+      "**TF32** — same range as FP32, fewer mantissa bits, entirely inside the instruction.",
+      "- **How:** keeps the sign bit and all 8 exponent bits, crops the mantissa (32 bits → 19; the last 13 are dropped). Inputs, outputs *and* the accumulate stay FP32.",
+      "- **How (code):** `torch.set_float32_matmul_precision('high')` — the default is `'highest'`, which is pure FP32.",
+      "- **Why it is nearly free:** none of your code sees it. Every tensor is still float32 and every dtype still prints as float32; the truncation happens inside the tensor-core instruction. Results get slightly more approximate and empirically you cannot tell.",
+      "- **e.g.** **1000 ms → ~333 ms**, roughly **3×** — not the 8× the data sheet promises, because all the numbers being shuttled around are *still* 32-bit. The multiply got faster; the memory traffic did not.",
+      "- **Gotcha:** requires Ampere or newer."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "bfloat16: carry fewer bits everywhere",
+   "cards": [
+    {
+     "term": "bfloat16 vs float16",
+     "lines": [
+      "**bfloat16 vs float16** — the difference is which part of the float you sacrifice.",
+      "- **How:** BF16 keeps the sign and **all 8 exponent bits** and truncates the mantissa, so the **representable range is identical to FP32** and only precision within that range is lost.",
+      "- **vs.** FP16 *reduces the exponent range*, which is why FP16 training needs **gradient scalers** — extra state and extra complexity. FP16 came first (Volta, before Ampere), so everyone lived with scalers; BF16 arrived with Ampere and made them unnecessary."
+     ]
+    },
+    {
+     "term": "`torch.autocast`",
+     "lines": [
+      "**`torch.autocast`** — the sanctioned way to use it.",
+      "- **How:** wrap **only the forward pass and the loss** in `with torch.autocast(device_type='cuda', dtype=torch.bfloat16):`. Leave the backward pass and the optimizer step outside it, and never call `.bfloat16()` on your tensors yourself.",
+      "- **e.g.** after this, `logits.dtype` is `torch.bfloat16` while `wte.weight.dtype` is still `torch.float32` — hence \"**mixed** precision\".",
+      "- **How (what converts):** matmul-like operations are autocast to BF16; precision-sensitive ones — softmax, layer norms, log-softmax and loss computations — are generally left in FP32. Which is which is PyTorch's internal policy and is not documented as clearly as you would like.",
+      "- **e.g.** **~333 ms → ~300 ms.** A real gain but a small one, because the remaining bottlenecks are elsewhere."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "`torch.compile`: the memory hierarchy, and kernel fusion",
+   "cards": [
+    {
+     "term": "`torch.compile`",
+     "lines": [
+      "**`torch.compile`** — `model = torch.compile(model)`. One line, costs compile time, ~2.3× here.",
+      "- **e.g.** **~300 ms → ~130 ms.**",
+      "- **Why:** two things — it removes the Python interpreter from the forward pass, and it reduces GPU read/writes.",
+      "- **How (interpreter):** in eager mode the interpreter walks the layers one at a time, dispatching and materializing each operation with no idea what comes next. `torch.compile` sees the whole network at once and compiles it into a single object with no interpreter in the loop.",
+      "- 💡 **Tip:** treat it as on by default, and turn it off only to debug."
+     ]
+    },
+    {
+     "term": "The memory hierarchy",
+     "lines": [
+      "**The memory hierarchy** — the fact that makes fusion valuable.",
+      "- **How:** **HBM** is the tens of gigabytes of memory *off* the GPU die — roughly 2 TB/s, but expensive to reach. *On* the die there are on the order of a hundred **streaming multiprocessors (SMs)**, each with tensor cores plus units for FP64/FP32/integer work, and a small amount of memory: L2 shared across the chip, L1 and registers per SM.",
+      "- **Why:** on-chip memory totals only tens of megabytes — SRAM is expensive in silicon area — but it is lightning fast compared with a trip to HBM.",
+      "- **Intuition:** every kernel streams inputs from HBM onto the chip, computes, and writes results back. That round trip, not the arithmetic, is what usually costs you."
+     ]
+    },
+    {
+     "term": "Kernel fusion",
+     "lines": [
+      "**Kernel fusion** — do more work per round trip.",
+      "- **e.g.** write GELU by hand as a chain of elementwise ops (cube, scale, add, tanh, scale). Unfused, each operation is its own kernel with its own HBM round trip: load the whole tensor, do one cheap thing, write it back, repeat.",
+      "- **How:** a compiler that can see the whole chain streams a chunk in once, performs *every* elementwise operation while it sits on-chip, and writes back a single time.",
+      "- **Why:** the elementwise arithmetic was never the cost. The traffic was."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "FlashAttention: more FLOPs, less traffic",
+   "cards": [
+    {
+     "term": "FlashAttention",
+     "lines": [
+      "**FlashAttention** (Dao et al., Stanford, 2022) — a fused attention kernel that `torch.compile` cannot find.",
+      "- **Why not found:** it is not a mechanical fusion of the four lines you wrote; it requires an **algorithmic rewrite** of how attention is computed.",
+      "- **How:** the T × T attention matrix is **never materialized** — never written to or read from HBM at all. That matrix is enormous: per head, per batch element, 1024 × 1024 ≈ **a million numbers**.",
+      "- **How (the trick):** the **online softmax** — running statistics (a max `m` and a normalizer `l`) that let a softmax be evaluated incrementally, without having all its inputs in hand at once.",
+      "- **Origin:** the online-softmax paper came out of **Nvidia in 2018**, four years before FlashAttention, and correctly hypothesized that fewer memory accesses would improve softmax performance on real hardware. It took Stanford to carry it into a full fused attention kernel.",
+      "- **e.g.** FlashAttention does **more FLOPs** than the naive version and is cited as up to **7.6× faster**, because it avoids the expensive part: loads and stores to HBM. FLOP counts are not runtime.",
+      "- **How (code):** replace the four attention lines with `F.scaled_dot_product_attention(q, k, v, is_causal=True)`. Loss stays identical up to floating-point noise.",
+      "- **e.g.** **~130 ms → ~96 ms**, roughly a 27 % improvement. FlashAttention-2 adds more on top."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Nice numbers",
+   "cards": [
+    {
+     "term": "Ugly numbers cost real time",
+     "lines": [
+      "**Ugly numbers cost real time** — CUDA works in powers of two.",
+      "- **Why:** kernels are written in terms of **block tiles** — chunks of 16, 32, 64, 128. When your size does not divide evenly, a separate boundary kernel handles the remainder, and those clean-up passes can be very inefficient.",
+      "- **How:** scan the code for odd sizes and primes. 1024, 768, 64, 128, 256 are fine; **50257 is odd and has almost no powers of two in it** — the worst number in the config.",
+      "- **e.g.** pad the vocabulary to **50304**, which divides by 8, 16, 32, 64 and 128.",
+      "- **e.g.** GPT-2 XL's `n_head = 25` is another ugly number, and one that caused genuine trouble when optimizing kernels."
+     ]
+    },
+    {
+     "term": "Why padding the vocab is harmless.",
+     "lines": [
+      "**Why padding the vocab is harmless.**",
+      "- **How:** the extra embedding rows are never indexed, because the tokenizer only emits ids up to 50256. Through weight tying the classifier does gain extra output dimensions, so the network has to learn to drive those logits to negative infinity — but that is exactly what it already does for the thousands of real tokens that never occur in the data.",
+      "- **Cost:** slightly more memory and **more** FLOPs — and it runs **faster** anyway.",
+      "- **e.g.** **~96 ms → ~93 ms**, about 4 % on a PyTorch nightly. On PyTorch 2.3.1 and earlier the same change was worth something like **30 %**."
+     ]
+    },
+    {
+     "term": "Timing GPU code",
+     "lines": [
+      "**Timing GPU code** — the CPU only queues work.",
+      "- **How:** call `torch.cuda.synchronize()` before reading the clock, or you will time how fast the CPU can enqueue kernels rather than how fast the GPU finishes them.",
+      "- **Gotcha:** the first iteration is often slower — PyTorch is still allocating buffers and initializing state. Do not include it in a benchmark.",
+      "- 💡 **Tip:** on out-of-memory, cut the micro-batch — 32 → 16 → 8 → 4. Keep it a power-of-two-friendly number; never something like 17."
+     ]
+    }
+   ]
+  }
+ ],
+ "hooks": [
+  {
+   "q": "What are the A100's FP32, TF32 and BF16 throughput figures?",
+   "a": "19.5, 156 and 312 TFLOPS — 8× and 16× over FP32."
+  },
+  {
+   "q": "What does Nvidia's asterisk on the highest numbers mean?",
+   "a": "they assume sparsity, which is not used here — read the non-sparsity column."
+  },
+  {
+   "q": "Why is INT8 for inference and not training?",
+   "a": "its spacing is uniform, while training needs a float format to match the roughly normal distributions of weights and activations."
+  },
+  {
+   "q": "What does \"memory-bandwidth-bound\" mean in practice?",
+   "a": "the tensor cores are idle much of the time because data cannot be loaded fast enough; the limit is data movement, not arithmetic."
+  },
+  {
+   "q": "What counts as good hardware utilization on a training run?",
+   "a": "around 60 % is doing extremely well."
+  },
+  {
+   "q": "What is a tensor core, precisely?",
+   "a": "an instruction in the GPU architecture that performs a small (4 × 4) matrix multiply; larger matmuls decompose into it."
+  },
+  {
+   "q": "Which single matrix multiply dominates GPT-2 124M?",
+   "a": "the final classifier, 768 → 50257."
+  },
+  {
+   "q": "What exactly does TF32 truncate, and what stays FP32?",
+   "a": "it crops mantissa bits (leaving 19 of 32); inputs, outputs and the accumulate all remain FP32."
+  },
+  {
+   "q": "Why is TF32 described as free?",
+   "a": "it is internal to the tensor-core instruction — every tensor stays float32 and no user code changes."
+  },
+  {
+   "q": "What one line enables TF32?",
+   "a": "`torch.set_float32_matmul_precision('high')`."
+  },
+  {
+   "q": "TF32 promises 8× but delivers about 3×. Why?",
+   "a": "the workload is still memory-bound — all the numbers being moved are still 32-bit, so only the multiply got faster."
+  },
+  {
+   "q": "What does bfloat16 sacrifice, and what does it keep?",
+   "a": "it truncates the mantissa but keeps the full FP32 exponent range, so precision drops and range does not."
+  },
+  {
+   "q": "Why does FP16 need gradient scalers when BF16 does not?",
+   "a": "FP16 reduces the exponent range, so values fall out of representable range without rescaling; BF16 keeps FP32's range."
+  },
+  {
+   "q": "What should `torch.autocast` wrap, and what must stay outside it?",
+   "a": "the forward pass and the loss only — leave the backward pass and the optimizer step out, and don't cast tensors by hand."
+  },
+  {
+   "q": "After autocast, what dtype are the logits and what dtype are the parameters?",
+   "a": "logits are bfloat16, parameters are still float32 — that is what \"mixed\" means."
+  },
+  {
+   "q": "Which operations does autocast tend to leave in FP32?",
+   "a": "precision-sensitive ones — softmax, layer norms, log-softmax and loss calculations."
+  },
+  {
+   "q": "What two things does `torch.compile` do to make code faster?",
+   "a": "it removes the Python interpreter from the forward pass and reduces GPU read/writes through kernel fusion."
+  },
+  {
+   "q": "Why can a compiler fuse operations that eager PyTorch cannot?",
+   "a": "eager mode executes one op at a time with no knowledge of what follows; the compiler sees the whole graph and can plan."
+  },
+  {
+   "q": "What is HBM, and how does it compare with on-chip memory?",
+   "a": "the off-die high-bandwidth memory — tens of gigabytes at roughly 2 TB/s, versus tens of megabytes on-chip that are far faster to reach."
+  },
+  {
+   "q": "Describe the round trip an unfused elementwise chain pays for.",
+   "a": "each operation loads the tensor from HBM, does one cheap thing, and writes it back — one full round trip per operation."
+  },
+  {
+   "q": "What does kernel fusion actually save?",
+   "a": "memory traffic — one trip instead of many, with all the elementwise work done while the chunk is on-chip."
+  },
+  {
+   "q": "Why can't `torch.compile` discover FlashAttention?",
+   "a": "it is an algorithmic rewrite of attention, not a mechanical fusion of the operations as written."
+  },
+  {
+   "q": "What does FlashAttention refuse to materialize, and how big is it?",
+   "a": "the T × T attention matrix — about a million numbers per head per batch element at T = 1024."
+  },
+  {
+   "q": "FlashAttention does more FLOPs and runs faster. What does that teach?",
+   "a": "FLOP count is not runtime; the memory access pattern is what dominates."
+  },
+  {
+   "q": "What trick makes FlashAttention possible, and where did it come from?",
+   "a": "the online softmax, which evaluates a softmax incrementally using running `m` and `l` — published by Nvidia in 2018, four years earlier."
+  },
+  {
+   "q": "What PyTorch call gets you FlashAttention?",
+   "a": "`F.scaled_dot_product_attention(q, k, v, is_causal=True)`."
+  },
+  {
+   "q": "Why do ugly tensor sizes run slowly on a GPU?",
+   "a": "kernels are written around power-of-two block tiles, so a size that does not divide evenly triggers inefficient boundary kernels for the remainder."
+  },
+  {
+   "q": "What is the ugliest number in the GPT-2 config, and what is it changed to?",
+   "a": "the vocabulary size 50257, padded up to 50304, which divides by 128."
+  },
+  {
+   "q": "Padding the vocabulary adds parameters and FLOPs. Why is that a win?",
+   "a": "the added rows are never indexed and the extra logits just get driven to negative infinity like other unused tokens — and the nicer shape makes the kernels faster anyway."
+  },
+  {
+   "q": "How much did the 50304 change buy?",
+   "a": "about 4 % on a PyTorch nightly, and something like 30 % on 2.3.1 and earlier."
+  },
+  {
+   "q": "Why call `torch.cuda.synchronize()` when timing?",
+   "a": "the CPU only queues work for the GPU, so without it you time enqueueing rather than execution."
+  },
+  {
+   "q": "Why should the first iteration be excluded from a benchmark?",
+   "a": "PyTorch is still allocating buffers and initializing state on that step, so it is unrepresentatively slow."
+  },
+  {
+   "q": "List the speed sequence and its costs in one line.",
+   "a": "1000 ms FP32 → 333 TF32 → 300 BF16 → 130 compile → 96 FlashAttention → 93 padded vocab, roughly 11× and no change to the math. ---"
+  }
+ ],
+ "vocab": [
+  {
+   "term": "FP32",
+   "def": "PyTorch's default dtype for parameters and activations; 19.5 TFLOPS on an A100"
+  },
+  {
+   "term": "TF32",
+   "def": "tensor-core format keeping FP32's sign and exponent, mantissa cropped to 19 bits total; 8× on paper, internal to the instruction",
+   "card": [
+    1,
+    0
+   ]
+  },
+  {
+   "term": "bfloat16",
+   "def": "16-bit float keeping FP32's full exponent range, mantissa truncated; **no gradient scaler needed**",
+   "card": [
+    2,
+    0
+   ]
+  },
+  {
+   "term": "float16",
+   "def": "16-bit float with *reduced range*, which is why it needs gradient scalers",
+   "card": [
+    2,
+    0
+   ]
+  },
+  {
+   "term": "gradient scaler",
+   "def": "the extra machinery FP16 training needs to keep gradients in range"
+  },
+  {
+   "term": "INT8",
+   "def": "uniformly spaced integer format for inference, not training"
+  },
+  {
+   "term": "sparsity asterisk",
+   "def": "Nvidia's higher quoted numbers assume sparsity"
+  },
+  {
+   "term": "memory-bandwidth-bound",
+   "def": "limited by the rate of data movement, not arithmetic"
+  },
+  {
+   "term": "tensor core",
+   "def": "the instruction performing a small (4 × 4) matrix multiply",
+   "card": [
+    0,
+    2
+   ]
+  },
+  {
+   "term": "HBM",
+   "def": "the off-die high-bandwidth memory, tens of GB, ~2 TB/s, expensive to reach"
+  },
+  {
+   "term": "SM",
+   "def": "streaming multiprocessor, the on-die compute unit; on the order of a hundred per A100"
+  },
+  {
+   "term": "L1/L2/registers",
+   "def": "the small, fast on-chip memory, tens of MB in total"
+  },
+  {
+   "term": "`set_float32_matmul_precision('high')`",
+   "def": "the one line that enables TF32"
+  },
+  {
+   "term": "`torch.autocast`",
+   "def": "mixed-precision context manager; wrap the forward and loss only",
+   "card": [
+    2,
+    1
+   ]
+  },
+  {
+   "term": "mixed precision",
+   "def": "activations in BF16, parameters still FP32"
+  },
+  {
+   "term": "`torch.compile`",
+   "def": "whole-graph compiler; removes the Python interpreter and fuses kernels",
+   "card": [
+    3,
+    0
+   ]
+  },
+  {
+   "term": "kernel fusion",
+   "def": "performing several operations in one on-chip pass instead of one HBM round trip each",
+   "card": [
+    3,
+    2
+   ]
+  },
+  {
+   "term": "FlashAttention",
+   "def": "fused attention kernel that never materializes the T × T matrix; more FLOPs, less traffic",
+   "card": [
+    4,
+    0
+   ]
+  },
+  {
+   "term": "online softmax",
+   "def": "incremental softmax via running `m` and `l`; Nvidia, 2018"
+  },
+  {
+   "term": "`scaled_dot_product_attention`",
+   "def": "the PyTorch call that dispatches to FlashAttention"
+  },
+  {
+   "term": "block tile",
+   "def": "the power-of-two chunk size CUDA kernels are written around"
+  },
+  {
+   "term": "boundary kernel",
+   "def": "the inefficient clean-up pass for a size that does not divide evenly"
+  },
+  {
+   "term": "50304",
+   "def": "the padded vocabulary size, divisible by 128"
+  },
+  {
+   "term": "`torch.cuda.synchronize()`",
+   "def": "wait for queued GPU work before timing"
+  }
+ ]
+}

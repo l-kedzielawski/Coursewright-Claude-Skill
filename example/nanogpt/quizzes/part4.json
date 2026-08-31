@@ -1,0 +1,430 @@
+{
+ "id": "part4",
+ "title": "Part 4 — Data, evaluation, and the overnight run",
+ "chapters": "4",
+ "sections": [
+  {
+   "id": "A",
+   "name": "Datasets and filtering",
+   "tier": 1
+  },
+  {
+   "id": "B",
+   "name": "Sharding and run arithmetic",
+   "tier": 1
+  },
+  {
+   "id": "C",
+   "name": "Validation, sampling, checkpoints",
+   "tier": 1
+  },
+  {
+   "id": "D",
+   "name": "HellaSwag and how to score it",
+   "tier": 1
+  },
+  {
+   "id": "E",
+   "name": "Results and their caveats",
+   "tier": 1
+  },
+  {
+   "id": "F",
+   "name": "Tooling and benchmark trivia",
+   "tier": 2
+  },
+  {
+   "id": "Z",
+   "name": "Sequences",
+   "tier": 1
+  }
+ ],
+ "questions": [
+  {
+   "n": 1,
+   "section": "A",
+   "tier": 1,
+   "q": "What was GPT-2's training data?",
+   "options": [
+    "Common Crawl filtered to English, roughly 40 GB after de-duplication and cleaning",
+    "Wikipedia plus BooksCorpus, the same mixture BERT was trained on a year earlier",
+    "OpenWebText — a curated crawl released alongside the weights for reproducibility",
+    "WebText — outbound Reddit links with at least 3 karma, 45 M links, ~40 GB of text"
+   ],
+   "answer": "d",
+   "explain": "Reddit karma as a cheap human quality filter. It was never released — OpenWebText is a later reproduction attempt."
+  },
+  {
+   "n": 2,
+   "section": "A",
+   "tier": 1,
+   "q": "Why is Common Crawl not used raw?",
+   "options": [
+    "It is a random slice of the web — mostly ad spam, stray tables, numbers, stock tickers",
+    "Its licence forbids model training, so every mixture must re-crawl the same pages first",
+    "It is stored as WARC archives, which cannot be tokenized without a full HTML render",
+    "It is too small on its own, so it is always combined with books and encyclopedic text"
+   ],
+   "answer": "a",
+   "explain": "There is good material in it, which is exactly why people go to great lengths to filter it before training."
+  },
+  {
+   "n": 3,
+   "section": "A",
+   "tier": 1,
+   "q": "What is FineWeb-Edu, and how was its educational filter applied?",
+   "options": [
+    "A distillation of Wikipedia and arXiv, ~1.3 T tokens, scored by a small BERT classifier",
+    "An educational subset of filtered Common Crawl, ~1.3 T tokens, judged by Llama-3-70B",
+    "A hand-curated corpus of textbooks and course notes, ~1.3 T tokens, reviewed by editors",
+    "The educational slice of WebText, recovered from Reddit's education-focused subreddits"
+   ],
+   "answer": "b",
+   "explain": "An LLM judges which pages count as educational. FineWeb itself is 15 T tokens; the edu subset is what is used here."
+  },
+  {
+   "n": 4,
+   "section": "B",
+   "tier": 1,
+   "q": "Why are the pre-tokenized tokens stored as `np.uint16`?",
+   "options": [
+    "It matches the tensor-core input width, so the embedding lookup can skip a cast",
+    "It leaves the top bit free as a document-boundary flag alongside each token id",
+    "It holds values to 65,535 and GPT-2's largest id is 50256, so it halves the bytes",
+    "It is the only integer dtype `torch.from_numpy` converts without copying the buffer"
+   ],
+   "answer": "c",
+   "explain": "Free 2× saving on disk and in the read. The loader converts to `torch.long` because the embedding layers want that."
+  },
+  {
+   "n": 5,
+   "section": "B",
+   "tier": 1,
+   "q": "How is the 10 B-token dataset laid out on disk?",
+   "options": [
+    "One file per document, grouped into directories by the educational score assigned",
+    "Ten shards of 1 B tokens each, with a random 1 % of every shard used for validation",
+    "A single memory-mapped file, with the last 100 M tokens reserved for validation",
+    "100 shards of exactly 100 M tokens, with shard 0 held back for validation"
+   ],
+   "answer": "d",
+   "explain": "Equal shards are easy to iterate; one enormous file is awkward on disk. Shard 0 is the val split, the other 99 are training."
+  },
+  {
+   "n": 6,
+   "section": "B",
+   "tier": 1,
+   "q": "Which token begins every pre-tokenized document, and what is its id?",
+   "options": [
+    "`<|endoftext|>`, id 50256 — a delimiter that starts a document despite its name",
+    "A dedicated `<|startoftext|>` token, id 50257, added when the vocab was padded",
+    "The first BPE token of the document itself, id varying — no delimiter is inserted",
+    "A padding token, id 0, so a shard boundary can never split a document in half"
+   ],
+   "answer": "a",
+   "explain": "The same token that ends generation is used to separate documents in the stream."
+  },
+  {
+   "n": 7,
+   "section": "B",
+   "tier": 1,
+   "q": "Where does the figure of **19,073 steps** come from?",
+   "options": [
+    "1.7 hours of wall clock at 330 ms per step, rounded to a whole number of steps",
+    "10 B tokens ÷ 2**19 tokens per step — one epoch over the sample",
+    "10 B tokens ÷ 524,288 rows per step, at one token per row of the batch",
+    "The GPT-3 paper's step count for its smallest model, scaled to this batch size"
+   ],
+   "answer": "b",
+   "explain": "One epoch. Similarly 715 warmup steps is GPT-3's 375 M-token warmup divided by 2**19."
+  },
+  {
+   "n": 8,
+   "section": "B",
+   "tier": 1,
+   "q": "With micro-batch 64 on eight GPUs, what happens to gradient accumulation?",
+   "options": [
+    "It stays at 4, because the total batch is defined per rank rather than globally",
+    "It becomes fractional, so the total batch has to be rounded up to the next power of two",
+    "64 × 1024 × 8 = 524,288 exactly equals the total batch, so none is needed",
+    "It rises to 8, since a 64-row micro-batch halves the tokens each rank can hold"
+   ],
+   "answer": "c",
+   "explain": "The micro-batch was raised until one forward/backward per rank *was* the whole batch. ~330 ms/step, ~1.5 M tokens/s."
+  },
+  {
+   "n": 9,
+   "section": "C",
+   "tier": 1,
+   "q": "Why keep a validation split when the training data is effectively unlimited?",
+   "options": [
+    "Because cosine decay needs a held-out loss signal to decide when to drop the rate",
+    "Because DDP requires a second data loader in order to synchronize the ranks each epoch",
+    "To detect the ripple in the loss curve, which is only visible on held-out documents",
+    "To compare against the released GPT-2 on the same split — and multi-epoch runs can memorize"
+   ],
+   "answer": "d",
+   "explain": "On one epoch train and val track each other. Its real jobs are comparison, and catching memorization once you start repeating data."
+  },
+  {
+   "n": 10,
+   "section": "C",
+   "tier": 1,
+   "q": "Why is beating GPT-2's loss on the FineWeb-Edu validation split **not** a fair win?",
+   "options": [
+    "GPT-2 trained on a very different distribution, so it is being tested off-distribution",
+    "Validation loss was computed over only 20 batches, far too few to be significant",
+    "GPT-2's checkpoint is evaluated in bfloat16 while the new model is evaluated in FP32",
+    "The split comes from shard 0, which the pre-tokenizer wrote before the filter was applied"
+   ],
+   "answer": "a",
+   "explain": "A useful cross-check, not a verdict. The comparison that carries weight is the held-out, standard benchmark."
+  },
+  {
+   "n": 11,
+   "section": "C",
+   "tier": 1,
+   "q": "Why does sampling during training use its own `torch.Generator`?",
+   "options": [
+    "So top-k sampling stays reproducible even when `torch.compile` reorders the kernels",
+    "So drawing samples never disturbs the global RNG state the training run depends on",
+    "So each rank produces identical samples, making the logs comparable across ranks",
+    "So the sampling can run on the CPU while the GPU continues the training step"
+   ],
+   "answer": "b",
+   "explain": "It is seeded per rank and passed to `multinomial`, keeping the eval path entirely outside the training RNG."
+  },
+  {
+   "n": 12,
+   "section": "C",
+   "tier": 1,
+   "q": "A saved model `state_dict` is enough to evaluate but not to **resume**. What else is needed?",
+   "options": [
+    "The compiled graph cache, or the first resumed step recompiles from scratch",
+    "The gradient buffers, which hold the accumulation in progress at save time",
+    "The optimizer state dict — Adam's `m` and `v` — plus the RNG state",
+    "The data loader's shard and position, which is the only thing not in the model"
+   ],
+   "answer": "c",
+   "explain": "Without the moment estimates you restart Adam cold; without the RNG state the data order and sampling diverge."
+  },
+  {
+   "n": 13,
+   "section": "D",
+   "tier": 1,
+   "q": "What is HellaSwag, structurally?",
+   "options": [
+    "A 4-way reading-comprehension set, ~10 K passages, drawn from news articles",
+    "A next-token perplexity benchmark over ~10 K held-out Wikipedia paragraphs",
+    "A 2-way plausibility judgment over ~100 K sentence pairs written by annotators",
+    "A 4-way sentence-completion set, ~10 K examples, from ActivityNet and WikiHow"
+   ],
+   "answer": "d",
+   "explain": "A shared context plus four endings, exactly one of which is a natural continuation."
+  },
+  {
+   "n": 14,
+   "section": "D",
+   "tier": 1,
+   "q": "How were HellaSwag's **wrong** answers produced?",
+   "options": [
+    "Generated by language models and filtered to be hard for models, easy for humans",
+    "Sampled at random from other examples in the dataset, then checked for fluency by hand",
+    "Written by crowdworkers who were paid a bonus for fooling a baseline classifier",
+    "Taken from the true continuations of neighbouring paragraphs in the source text"
+   ],
+   "answer": "a",
+   "explain": "Adversarial construction is what made it hard in 2019: humans ~95 % against models at ~48 %."
+  },
+  {
+   "n": 15,
+   "section": "D",
+   "tier": 1,
+   "q": "Why can't a 124M model be evaluated with plain A/B/C/D multiple choice?",
+   "options": [
+    "Multiple choice needs an instruction-tuned model, and this one has no chat template",
+    "Models that small do not grasp associating a label with an option, so it must be native",
+    "The four options would exceed the 1024-token context once the shared prefix is included",
+    "The letters A–D tokenize inconsistently, so the logits are not comparable across options"
+   ],
+   "answer": "b",
+   "explain": "The native form for a base model is token completion, so the task is posed as 'which ending does the model find most likely'."
+  },
+  {
+   "n": 16,
+   "section": "D",
+   "tier": 1,
+   "q": "Describe the token-completion scoring procedure for one HellaSwag example.",
+   "options": [
+    "Four rows are scored by the logit of their first token alone, since the rest is determined",
+    "The context is forwarded once and the four endings are ranked by cosine similarity to it",
+    "Four rows share the context, one per ending, masked and padded; pick the lowest average loss",
+    "One row holds the context; each ending is appended in turn and the shortest output wins"
+   ],
+   "answer": "c",
+   "explain": "Lowest average cross-entropy over the option tokens = highest average probability. The mask keeps padding out of the average."
+  },
+  {
+   "n": 17,
+   "section": "D",
+   "tier": 1,
+   "q": "Why is this scoring format *harder* for the model than standard multiple choice?",
+   "options": [
+    "The padding mask discards tokens, so part of each ending is never actually scored",
+    "Averaging favours short endings, so the model is penalized on the longer correct ones",
+    "The context is truncated to fit four copies in one batch, so less of it is available",
+    "The model never sees the competing options — each ending must win on probability alone"
+   ],
+   "answer": "d",
+   "explain": "Seeing all four at once lets a model compare, which is easier — but only bigger models can use that format."
+  },
+  {
+   "n": 18,
+   "section": "D",
+   "tier": 1,
+   "q": "What HellaSwag numbers frame this run?",
+   "options": [
+    "Chance is 25 %, GPT-2 124M scores 29.55 % under this script, GPT-2 XL about 49 %",
+    "Chance is 25 %, GPT-2 124M scores 48 % and GPT-2 XL about 96 %, today's ceiling",
+    "Chance is 50 %, GPT-2 124M scores 62 %, and GPT-2 XL reaches about 71 %",
+    "Chance is 25 %, GPT-2 124M scores 33.24 %, and GPT-3 124M reaches about 49 %"
+   ],
+   "answer": "a",
+   "explain": "29.55 % is the number to beat. 33.24 % is what four epochs achieved; ~96 % is where today's models sit."
+  },
+  {
+   "n": 19,
+   "section": "D",
+   "tier": 1,
+   "q": "Why is HellaSwag described as a **smooth** eval with **early signal**?",
+   "options": [
+    "It correlates closely with validation loss, so either one can stand in for the other",
+    "Accuracy rises gradually from the 25 % chance level, so small models show real progress",
+    "Its loss is differentiable, so it can be tracked every step without a separate pass",
+    "It scores partial credit per token, so a model gets some reward for a near-miss ending"
+   ],
+   "answer": "b",
+   "explain": "You see 25, 26, 27 … long before a harder benchmark would register anything at all. That is why it survived being solved."
+  },
+  {
+   "n": 20,
+   "section": "E",
+   "tier": 1,
+   "q": "What did one epoch on 10 B tokens achieve?",
+   "options": [
+    "HellaSwag at 33.24 %, matching GPT-3 124M's published accuracy exactly",
+    "Parity with GPT-2 on loss but not on HellaSwag, which needed the overnight run",
+    "Validation loss under the released GPT-2 124M and HellaSwag past 29.55 %",
+    "Validation loss under GPT-3 124M, with HellaSwag still below the chance level"
+   ],
+   "answer": "c",
+   "explain": "With 10 B tokens against GPT-2's 100 B — roughly 10× the token efficiency."
+  },
+  {
+   "n": 21,
+   "section": "E",
+   "tier": 1,
+   "q": "Which of these is a proposed explanation for the ~10× token efficiency?",
+   "options": [
+    "The 8-GPU all-reduce averages gradients, which is a better estimator than GPT-2 used",
+    "bfloat16 acts as a regularizer, so every token carries more usable training signal than FP32",
+    "Weight tying was not used in the original GPT-2, so 30 % more parameters had to train",
+    "FineWeb-Edu is English-only with little math or code, so GPT-2 spent capacity elsewhere"
+   ],
+   "answer": "d",
+   "explain": "One of three candidates, alongside possible HellaSwag contamination and simply better modern data quality per token."
+  },
+  {
+   "n": 22,
+   "section": "E",
+   "tier": 1,
+   "q": "Why would benchmark contamination be so damaging to the claim?",
+   "options": [
+    "If the eval leaked into training, the curve you are reading is a training curve",
+    "It would inflate the validation loss, making the comparison with GPT-2 meaningless",
+    "It would make the eval noisy step to step, so the trend could not be trusted at all",
+    "It would break the mask, since leaked examples are tokenized to a different length"
+   ],
+   "answer": "a",
+   "explain": "You would be measuring memorization rather than generalization. HuggingFace used HellaSwag as an eval for FineWeb-Edu, so presumably decontaminated — but you cannot be certain."
+  },
+  {
+   "n": 23,
+   "section": "E",
+   "tier": 1,
+   "q": "What causes the once-per-epoch ripple in the loss curve, and what is the fix?",
+   "options": [
+    "The 100 M-token shard boundary discarding a partial batch; pad each shard to a multiple of B*T",
+    "An unshuffled sample walked in fixed order; permute documents and shards each epoch",
+    "The cosine schedule crossing an epoch boundary; align the decay horizon to the epoch",
+    "Validation running every 250 steps and perturbing the RNG; give the eval its own generator"
+   ],
+   "answer": "b",
+   "explain": "Documents are glued together in one fixed sequence, so the model re-sees the same ordering every epoch — a spurious correlation it should not be able to lean on."
+  },
+  {
+   "n": 24,
+   "section": "E",
+   "tier": 1,
+   "q": "What does this run leave you with, and what would turn it into something you can talk to?",
+   "options": [
+    "A model that needs reinforcement learning from human feedback before it can be prompted",
+    "A base model that needs a second pre-training pass on conversational data from scratch",
+    "A model that dreams documents; supervised fine-tuning on user/assistant data makes it chat",
+    "A chat model already, since instruction following emerges once HellaSwag passes 30 %"
+   ],
+   "answer": "c",
+   "explain": "SFT is conceptually a dataset swap plus continued training — fill in the user tokens, sample the assistant tokens. Pre-training is the expensive part."
+  },
+  {
+   "n": 25,
+   "section": "F",
+   "tier": 2,
+   "q": "What is `llm.c`, and what does the side-by-side comparison show?",
+   "options": [
+    "A C reimplementation of PyTorch's autograd, used to check the gradients numerically",
+    "A CPU-only port for machines without a GPU; slower but bit-identical in its output",
+    "A profiler that traces every kernel launch, showing where the PyTorch version stalls",
+    "The same training in C/CUDA; identical losses and norms, faster and quicker to start"
+   ],
+   "answer": "d",
+   "explain": "The PyTorch nanoGPT acts as its reference implementation. Not a like-for-like comparison — one is a general framework, the other is specialized to exactly this."
+  },
+  {
+   "n": 26,
+   "section": "F",
+   "tier": 2,
+   "q": "What broke when `torch.compile` was enabled in this version of the script?",
+   "options": [
+    "Generation and the HellaSwag eval, so compile had to be turned off to get samples",
+    "The DDP all-reduce, which had to be replaced with a manual gradient synchronization",
+    "Mixed precision, which silently reverted the forward pass to full float32 throughout",
+    "Checkpoint saving, because the compiled module's state dict keys no longer matched"
+   ],
+   "answer": "a",
+   "explain": "A real, unresolved trade-off between speed and observability — worth knowing that such conflicts happen at all."
+  },
+  {
+   "n": 27,
+   "section": "Z",
+   "tier": 1,
+   "type": "order",
+   "q": "Order the data pipeline, from a HuggingFace dataset to a training batch on the GPU.",
+   "items": [
+    "Download the FineWeb-Edu sample-10BT split",
+    "Tokenize each document, prefixing <|endoftext|> as the delimiter",
+    "Write 100 shards of 100 M uint16 tokens, shard 0 reserved for validation",
+    "Load a shard and convert the uint16 array to a torch.long tensor",
+    "Slice B*T+1 tokens at the rank's offset and split into x and y",
+    "Move x and y to the GPU for the forward pass"
+   ],
+   "explain": "Download, tokenize with delimiters, shard to uint16, load and convert, slice at the rank's stride, ship to the device."
+  }
+ ],
+ "notes": {
+  "authoring": "Section F is tooling trivia (Tier 2). Section E is Tier 1 despite being interpretive — reasoning about why a result might be wrong is the load-bearing skill in this part.",
+  "inversions": [
+   10
+  ]
+ }
+}

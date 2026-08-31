@@ -1,0 +1,448 @@
+{
+ "id": "part4",
+ "title": "Part 4 — Data, evaluation, and the overnight run",
+ "tldr": "Tiny Shakespeare is exhausted, so swap in a real dataset: the **10 B-token sample of FineWeb-Edu**, pre-tokenized into **100 shards of 100 M tokens** as `uint16`, shard 0 held back for validation. At 524,288 tokens a step that is **19,073 steps ≈ 1 epoch ≈ 1.7 hours** on 8×A100 at **~1.5 M tokens/s**. Validation loss alone cannot tell you whether you matched GPT-2 — it is measured on your own data distribution — so add **HellaSwag**, scored the way a small model can actually be scored: as **token completion**, picking the ending with the lowest average loss. Result: one epoch on **10 B tokens beats the released GPT-2 124M** (which saw 100 B), and four epochs on ~40 B tokens reaches **~33.2 %**, approaching GPT-3 124M's number. Roughly **10× the token efficiency** — for several reasons, none of them certain.",
+ "sections": [
+  {
+   "name": "What these models were actually trained on",
+   "cards": [
+    {
+     "term": "WebText (GPT-2)",
+     "lines": [
+      "**WebText (GPT-2)** — outbound links from Reddit with at least 3 karma; 45 M links, **40 GB of text**. Never released; **OpenWebText** is a community reproduction attempt."
+     ]
+    },
+    {
+     "term": "GPT-3's mixture",
+     "lines": [
+      "**GPT-3's mixture** — Common Crawl plus WebText2, books and Wikipedia. Also never released.",
+      "- ⚠️ **Warning:** Common Crawl alone is a poor dataset — a genuinely random slice of the internet, dominated by ad spam, stray tables, numbers and stock tickers. There is good material in it, which is why people go to great lengths to filter it. A typical mixture might be ~50 % Common-Crawl-derived tokens with curated sources layered on."
+     ]
+    },
+    {
+     "term": "What you would use today:",
+     "lines": [
+      "**What you would use today:** RedPajama (and its cleaned, de-duplicated **SlimPajama** subset), **C4**, plus GitHub, books, arXiv, Wikipedia and StackExchange."
+     ]
+    },
+    {
+     "term": "FineWeb / FineWeb-Edu",
+     "lines": [
+      "**FineWeb / FineWeb-Edu** — the dataset used here.",
+      "- **How:** FineWeb is high-quality filtered Common Crawl at **15 T tokens**. **FineWeb-Edu** filters it for educational content — **1.3 T tokens** of educational and 5.4 T of high-educational material — with the judging done automatically by **Llama-3-70B**.",
+      "- **Why:** training on educational content scores well on their metrics, and the **sample-10BT** subset is empirically enough to get close to GPT-2 124M performance while staying easy to work with."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Preprocessing into shards",
+   "cards": [
+    {
+     "term": "The pre-tokenization script",
+     "lines": [
+      "**The pre-tokenization script** — download, tokenize, write shards, once.",
+      "- **How:** each document's token list **begins with `<|endoftext|>` (50256)** as the document delimiter — despite the name, it is what *starts* a document here.",
+      "- **How (dtype):** save as **`np.uint16`**, since 2\\*\\*16 − 1 = 65,535 and GPT-2's maximum token id (50256) is comfortably below it. Half the bytes of uint32, for free.",
+      "- **How (sharding):** **100 shards of exactly 100 M tokens** = 10 B total. **Shard 0 is the validation shard**; the rest are training. One enormous file is awkward to handle on disk; equal shards are not.",
+      "- **e.g.** multiprocessed, it takes roughly half an hour.",
+      "- **Gotcha:** use integer division when computing shard indices — a float index is a silent Python-3 trap."
+     ]
+    },
+    {
+     "term": "The loader gains a shard dimension",
+     "lines": [
+      "**The loader gains a shard dimension** — track `current_shard` as well as `current_position`, load the `uint16` array and convert to `torch.long` (what the embedding layers expect), and advance to the next shard when one is exhausted. A `split` argument selects `train` or `val`, and a `reset()` method rewinds it — needed for evaluation."
+     ]
+    },
+    {
+     "term": "Run arithmetic",
+     "lines": [
+      "**Run arithmetic** — where every number in the config comes from.",
+      "- **How:** 10 B tokens ÷ 2\\*\\*19 per step = **19,073 steps** for one epoch. GPT-3's 375 M-token warmup ÷ 2\\*\\*19 = **715 warmup steps** — faithful, and far more conservative than necessary (~100 would do).",
+      "- **e.g.** with micro-batch **64** on 8 GPUs, 64 × 1024 × 8 = 524,288 — exactly the total batch, so **no gradient accumulation at all**. ~330 ms/step × 19,073 ≈ **1.7 hours**."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Validation, sampling, checkpoints",
+   "cards": [
+    {
+     "term": "Validation loss",
+     "lines": [
+      "**Validation loss** — every 100 (later 250) steps: `model.eval()`, reset the val loader, accumulate loss over ~20 batches under `no_grad`, print. Same logic as the training loop minus `backward()`.",
+      "- **Why, given effectively infinite data:** train and validation loss should track closely on a single epoch, so it is not primarily an overfitting alarm here. It matters (a) as a comparison point — you can evaluate the *released* GPT-2 124M on the same validation shard and see where you stand, and (b) the moment you train for multiple epochs, when memorization becomes real.",
+      "- ⚠️ **Warning:** it is **not a fair comparison**. GPT-2 was trained on a very different distribution, so evaluating it on FineWeb-Edu's validation split flatters your model. Useful cross-check, not a verdict."
+     ]
+    },
+    {
+     "term": "Sampling during training",
+     "lines": [
+      "**Sampling during training** — generate a few completions every 250 steps.",
+      "- **How:** use a **separate `torch.Generator`**, seeded differently per rank, and pass it to `multinomial`, so sampling never perturbs the global RNG state that training depends on.",
+      "- **e.g.** at step 1,000 the output is still garble; by 10,000 the completions are recognizably about language models; after the overnight run they are visibly more coherent.",
+      "- **Gotcha:** in this version `torch.compile` broke both generation and the HellaSwag eval, so compile had to be turned off to get samples — a real, unresolved trade-off between speed and observability."
+     ]
+    },
+    {
+     "term": "Checkpointing",
+     "lines": [
+      "**Checkpointing** — save the model `state_dict` every 5,000 steps from the master process.",
+      "- **Gotcha:** the model alone is enough to *evaluate* but not to **resume**. Resuming also needs the **optimizer** state dict (Adam's `m` and `v`) and the RNG state, or you are not continuing the same optimization.",
+      "- **Why bother:** so you can evaluate more carefully later with proper infrastructure — e.g. Eleuther's **lm-evaluation-harness** across math, code and other languages."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "HellaSwag",
+   "cards": [
+    {
+     "term": "HellaSwag",
+     "lines": [
+      "**HellaSwag** (2019) — a 4-way sentence-completion benchmark, ~10,000 examples.",
+      "- **How:** a shared context plus four endings, exactly one of which is a natural continuation. Sentences are sourced from **ActivityNet** and **WikiHow**, giving broad coverage of everyday world knowledge.",
+      "- **How (adversarial):** the wrong endings are not random sentences — they are **generated by language models and filtered to be hard for models and easy for humans**.",
+      "- **e.g.** at publication: **humans ~95 %, best models ~48 %**. Today models are at **~96 %** — the benchmark is effectively solved, and the last few percent are probably dataset errors.",
+      "- **Why use it anyway:** it is **smooth** and gives **early signal**. A small model starts at the 25 % chance level and creeps up — 25, 26, 27 — so you see progress long before a harder eval would register anything. It is also old enough that comparison numbers exist everywhere. GPT-2's paper does not use it; **GPT-3's paper does**, so there are published numbers per model size."
+     ]
+    },
+    {
+     "term": "Scoring it with a small model",
+     "lines": [
+      "**Scoring it with a small model** — you cannot ask for \"A, B, C or D\".",
+      "- **Why:** models this small do not grasp the convention of associating a label with an option. You have to present the task in its **native form: token completion**.",
+      "- **How:** build a batch of **4 rows**, each the shared context followed by one ending, padded to the longest; carry a **mask** marking which tokens are the option (padding is masked out). Compute the cross-entropy loss of predicting each next token and pick the row with the **lowest average loss** over the option tokens — equivalently the highest average probability.",
+      "- **vs.** the *easier* format shows the model all four options at once before it chooses. Only bigger models can use that, so a small model is somewhat handicapped here — it sees one ending at a time and must let the right one win on probability alone.",
+      "- **e.g.** reference numbers from this script: **GPT-2 124M = 29.55 %**, GPT-2 XL ≈ 49 %, chance = 25 %. **29.55 % is the number to beat.**",
+      "- **Gotcha:** Eleuther's harness reports slightly different figures, possibly because it uses the multiple-choice format.",
+      "- **How (distributed):** each process takes the examples where `i % world_size == rank`, then the counts are packed into tensors and `all_reduce`d with **SUM** before the master logs the accuracy."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Results, and the honest caveats",
+   "cards": [
+    {
+     "term": "One epoch, 10 B tokens (~1.7 h on 8×A100):",
+     "lines": [
+      "**One epoch, 10 B tokens (~1.7 h on 8×A100):** validation loss goes **below** the released GPT-2 124M checkpoint's loss on the same split, and HellaSwag climbs from 25 % **past 29.55 %**. GPT-2 saw **100 B** tokens — so this is roughly **10× the token efficiency**."
+     ]
+    },
+    {
+     "term": "Four epochs, ~40 B tokens (overnight, ~8 h):",
+     "lines": [
+      "**Four epochs, ~40 B tokens (overnight, ~8 h):** HellaSwag reaches **~33.24 %**, close to but not quite **GPT-3 124M**, which trained on **300 B** tokens — again about 10×."
+     ]
+    },
+    {
+     "term": "Why the efficiency gain? Several candidates, no certainty:",
+     "lines": [
+      "**Why the efficiency gain? Several candidates, no certainty:**",
+      "- **Narrower distribution.** FineWeb-Edu is English-only with little math or code. GPT-2 spent capacity on multilingual text, math and code — capacity that does not help on this eval.",
+      "- **Possible contamination.** HellaSwag is five years old; some of it may have made it into the training data. HuggingFace used HellaSwag as an eval for FineWeb-Edu, so presumably decontaminated it, but you cannot be certain — and if it leaked, you are reading a training curve, not a validation curve.",
+      "- **Better data per token.** WebText was built very early in the LLM era; de-duplication and quality filtering have improved a great deal since, so each token may simply be worth more."
+     ]
+    },
+    {
+     "term": "Known defects in this run — worth more than the results:",
+     "lines": [
+      "**Known defects in this run — worth more than the results:**",
+      "- **A periodic ripple in the loss curve, once per epoch.** Suspected cause: the FineWeb-Edu 10 B sample is not shuffled, and the loader walks tokens in fixed order from the start every epoch, inheriting the dataset's own ordering.",
+      "- **The fix:** permute documents within each shard, and permute the shards, on every epoch. Documents are currently glued together in one fixed sequence separated by `<|endoftext|>`; their order is a spurious correlation the model should not be able to lean on.",
+      "- **The learning rate is probably too low.** Reports suggest the max LR can be pushed roughly **3×** higher and train faster — GPT-3's inherited hyperparameters are conservative.",
+      "- **To be truly faithful to GPT-3:** set T = **2048** and halve the micro-batch to **32**, keeping ~0.5 M tokens per step."
+     ]
+    },
+    {
+     "term": "This is pre-training only.",
+     "lines": [
+      "**This is pre-training only.** The result **dreams documents** — it predicts next tokens and you cannot converse with it. Turning it into a chat model is **supervised fine-tuning (SFT)**: swap in a conversational dataset with user/assistant structure and keep training, filling in the user tokens and sampling the assistant tokens. Conceptually a small change; the pre-training is the expensive part."
+     ]
+    },
+    {
+     "term": "llm.c",
+     "lines": [
+      "**llm.c** — the same training written directly in C/CUDA, with the PyTorch nanoGPT as its reference implementation.",
+      "- **e.g.** run side by side on one GPU they print **identical losses and gradient norms**, with llm.c faster (~223 K vs ~185 K tokens/s in the demo), quicker to start and lighter on memory.",
+      "- **vs.** PyTorch is a general framework; llm.c is a direct, specialized implementation of exactly GPT-2/GPT-3 training. Not a like-for-like comparison, and the PyTorch side may not have been fully squeezed."
+     ]
+    }
+   ]
+  }
+ ],
+ "hooks": [
+  {
+   "q": "What was GPT-2's training data, in one line?",
+   "a": "WebText — outbound Reddit links with at least 3 karma, 45 M links and about 40 GB of text, never released."
+  },
+  {
+   "q": "What is OpenWebText?",
+   "a": "a community attempt to reproduce GPT-2's unreleased WebText dataset."
+  },
+  {
+   "q": "Why is Common Crawl not used raw?",
+   "a": "it is a random slice of the internet dominated by ad spam, stray tables and numbers, so it needs heavy filtering to be useful."
+  },
+  {
+   "q": "What is FineWeb-Edu and how was it filtered?",
+   "a": "an educational subset of filtered Common Crawl — 1.3 T tokens — with Llama-3-70B automatically judging which content counts as educational."
+  },
+  {
+   "q": "How large is FineWeb, and which slice is used here?",
+   "a": "15 T tokens; the 10 B-token sample-10BT subset is used."
+  },
+  {
+   "q": "What token starts every pre-tokenized document, and what is its id?",
+   "a": "`<|endoftext|>`, id 50256 — a document delimiter despite the name."
+  },
+  {
+   "q": "Why store tokens as `uint16`?",
+   "a": "it holds values up to 65,535 and GPT-2's largest token id is 50256, so it fits in half the bytes of uint32."
+  },
+  {
+   "q": "How is the 10 B-token dataset laid out on disk?",
+   "a": "100 shards of exactly 100 M tokens, with shard 0 held back as the validation shard."
+  },
+  {
+   "q": "Why shard at all instead of one big file?",
+   "a": "a single enormous file is awkward to work with on disk; equal shards are easy to load and iterate."
+  },
+  {
+   "q": "Where does 19,073 steps come from?",
+   "a": "10 B tokens ÷ 2\\*\\*19 tokens per step — one epoch."
+  },
+  {
+   "q": "Where does 715 warmup steps come from?",
+   "a": "GPT-3's 375 M-token warmup divided by 2\\*\\*19 tokens per step."
+  },
+  {
+   "q": "With micro-batch 64 on 8 GPUs, what happens to gradient accumulation?",
+   "a": "64 × 1024 × 8 = 524,288 exactly equals the total batch, so no accumulation is needed."
+  },
+  {
+   "q": "Why keep a validation split when data is effectively infinite?",
+   "a": "to compare against the released GPT-2 checkpoint on the same split, and because memorization becomes real as soon as you train for multiple epochs."
+  },
+  {
+   "q": "Why is beating GPT-2's loss on the FineWeb-Edu validation split not a fair win?",
+   "a": "GPT-2 was trained on a very different distribution, so it is being tested off-distribution — a cross-check, not a verdict."
+  },
+  {
+   "q": "Why does sampling use its own `torch.Generator`?",
+   "a": "so drawing samples does not disturb the global RNG state the training run depends on."
+  },
+  {
+   "q": "What did `torch.compile` break in this version?",
+   "a": "generation and the HellaSwag eval, so it had to be disabled to get samples — trading speed for observability."
+  },
+  {
+   "q": "A model `state_dict` is not enough to resume training. What else is needed?",
+   "a": "the optimizer state dict (Adam's `m` and `v`) and the RNG state."
+  },
+  {
+   "q": "What is HellaSwag, structurally?",
+   "a": "a 4-way sentence-completion benchmark of ~10,000 examples drawn from ActivityNet and WikiHow."
+  },
+  {
+   "q": "How were HellaSwag's wrong answers produced?",
+   "a": "generated by language models and filtered adversarially to be hard for models and easy for humans."
+  },
+  {
+   "q": "What were the human and model scores when HellaSwag was published, and now?",
+   "a": "humans ~95 % against models at ~48 %; today models reach ~96 %, so it is effectively solved."
+  },
+  {
+   "q": "What does it mean that HellaSwag is a \"smooth\" eval with \"early signal\"?",
+   "a": "accuracy rises gradually from the 25 % chance level, so even small, early models show measurable progress."
+  },
+  {
+   "q": "Why can't a 124M model be evaluated with A/B/C/D multiple choice?",
+   "a": "models that small do not grasp associating a label with an option, so the task must be posed in its native form as token completion."
+  },
+  {
+   "q": "Describe the token-completion scoring procedure.",
+   "a": "build four rows sharing the context, one per ending, padded with a mask over the option tokens; score each by average cross-entropy loss and pick the lowest."
+  },
+  {
+   "q": "Why is that format harder than the usual multiple choice?",
+   "a": "the model never sees the competing options — each ending must win on its own probability."
+  },
+  {
+   "q": "What HellaSwag numbers matter here?",
+   "a": "chance is 25 %, GPT-2 124M scores 29.55 % under this script, and GPT-2 XL reaches about 49 %."
+  },
+  {
+   "q": "How is the eval spread over 8 GPUs?",
+   "a": "each rank takes examples where `i % world_size == rank`, and the counts are all-reduced with SUM before the master logs."
+  },
+  {
+   "q": "What did one epoch on 10 B tokens achieve?",
+   "a": "validation loss below the released GPT-2 124M on the same split and HellaSwag above 29.55 % — with 10× fewer tokens than GPT-2's 100 B."
+  },
+  {
+   "q": "What did four epochs (~40 B tokens) achieve?",
+   "a": "about 33.24 % on HellaSwag, approaching GPT-3 124M, which trained on 300 B tokens."
+  },
+  {
+   "q": "Give three candidate explanations for the ~10× token efficiency.",
+   "a": "a narrower English-only distribution with little math or code; possible HellaSwag contamination in the training data; and better modern data quality per token through de-duplication and filtering."
+  },
+  {
+   "q": "Why would benchmark contamination be so damaging to the claim?",
+   "a": "if the eval leaked into training, the curve you are reading is a training curve, not a measure of generalization."
+  },
+  {
+   "q": "What causes the once-per-epoch ripple in the loss curve?",
+   "a": "an unshuffled dataset sample walked in fixed order, so the model re-sees the same document ordering every epoch."
+  },
+  {
+   "q": "What is the fix for the ripple?",
+   "a": "permute documents within each shard and permute the shards themselves every epoch, breaking a spurious ordering correlation."
+  },
+  {
+   "q": "What does the run suggest about the inherited learning rate?",
+   "a": "it is conservative — reports suggest the max LR can go roughly 3× higher and train faster."
+  },
+  {
+   "q": "How would you make the run faithful to GPT-3's sequence length?",
+   "a": "set T = 2048 and halve the micro-batch to 32, keeping about 0.5 M tokens per step."
+  },
+  {
+   "q": "What can this model *not* do, and what would fix it?",
+   "a": "it only dreams documents; supervised fine-tuning on a user/assistant conversational dataset turns it into a chat model."
+  },
+  {
+   "q": "What is llm.c, and what does the side-by-side comparison show?",
+   "a": "a pure C/CUDA implementation of the same training; it prints identical losses and norms while running faster and starting sooner than the PyTorch reference."
+  }
+ ],
+ "vocab": [
+  {
+   "term": "WebText",
+   "def": "GPT-2's unreleased dataset: Reddit outbound links with ≥3 karma, 45 M links, 40 GB",
+   "card": [
+    0,
+    0
+   ]
+  },
+  {
+   "term": "OpenWebText",
+   "def": "community reproduction of WebText"
+  },
+  {
+   "term": "Common Crawl",
+   "def": "a random slice of the web; very noisy, heavily filtered before use"
+  },
+  {
+   "term": "C4 / RedPajama / SlimPajama",
+   "def": "modern open mixtures; SlimPajama is cleaned and de-duplicated"
+  },
+  {
+   "term": "FineWeb",
+   "def": "filtered Common Crawl, 15 T tokens",
+   "card": [
+    0,
+    3
+   ]
+  },
+  {
+   "term": "FineWeb-Edu",
+   "def": "educational subset, 1.3 T tokens, filtered by Llama-3-70B judgments",
+   "card": [
+    0,
+    3
+   ]
+  },
+  {
+   "term": "sample-10BT",
+   "def": "the 10 B-token subset used for this run"
+  },
+  {
+   "term": "`<|endoftext|>` (50256)",
+   "def": "document delimiter, prepended to each document"
+  },
+  {
+   "term": "uint16 shards",
+   "def": "token storage format; 100 shards × 100 M tokens, shard 0 for validation"
+  },
+  {
+   "term": "19,073 steps",
+   "def": "one epoch of 10 B tokens at 2\\*\\*19 tokens per step"
+  },
+  {
+   "term": "715 warmup steps",
+   "def": "GPT-3's 375 M-token warmup at this batch size"
+  },
+  {
+   "term": "sampling generator",
+   "def": "a separate seeded `torch.Generator` so sampling does not disturb the training RNG"
+  },
+  {
+   "term": "checkpoint",
+   "def": "model `state_dict`; resuming also needs the optimizer state and RNG state",
+   "card": [
+    2,
+    2
+   ]
+  },
+  {
+   "term": "lm-evaluation-harness",
+   "def": "Eleuther's evaluation infrastructure"
+  },
+  {
+   "term": "HellaSwag",
+   "def": "4-way completion benchmark, ~10 K examples, adversarially generated wrong endings",
+   "card": [
+    3,
+    0
+   ]
+  },
+  {
+   "term": "smooth eval / early signal",
+   "def": "improves gradually from chance, so small models show measurable progress"
+  },
+  {
+   "term": "token-completion scoring",
+   "def": "score each ending by average loss over its tokens and pick the lowest"
+  },
+  {
+   "term": "option mask",
+   "def": "marks which tokens belong to the ending and which are padding"
+  },
+  {
+   "term": "29.55 %",
+   "def": "GPT-2 124M's HellaSwag score under this script; chance is 25 %"
+  },
+  {
+   "term": "33.24 %",
+   "def": "the score after four epochs (~40 B tokens)"
+  },
+  {
+   "term": "token efficiency",
+   "def": "matching a published model on ~10× fewer tokens"
+  },
+  {
+   "term": "contamination",
+   "def": "benchmark data leaking into training, turning a validation curve into a training curve"
+  },
+  {
+   "term": "epoch periodicity",
+   "def": "the ripple caused by an unshuffled, fixed-order data loader"
+  },
+  {
+   "term": "SFT",
+   "def": "supervised fine-tuning; swap in conversational data to make a chat model"
+  },
+  {
+   "term": "llm.c",
+   "def": "pure C/CUDA implementation, identical losses, faster than the PyTorch reference",
+   "card": [
+    4,
+    5
+   ]
+  }
+ ]
+}

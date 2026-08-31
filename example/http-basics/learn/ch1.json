@@ -1,0 +1,238 @@
+{
+ "id": "ch1",
+ "title": "Chapter 1 — The Request/Response Cycle",
+ "tldr": "An HTTP exchange is two blobs of text. The client sends a **request line** (method, target, version), then **headers**, then an optional **body**; the server answers with a **status line**, its own headers, and its own body. The protocol is **stateless** — the server holds no memory of the previous request — and that single constraint is what forces cookies, tokens and sessions to exist. Methods carry promises the protocol cannot enforce: **safe** means read-only, **idempotent** means repeating it changes nothing further.",
+ "sections": [
+  {
+   "name": "The shape of an exchange",
+   "cards": [
+    {
+     "term": "Request line",
+     "lines": [
+      "**Request line** — the first line of a request: method, target, protocol version.",
+      "- **Why:** it is the whole intent of the request in one line; everything after it is metadata or payload.",
+      "- **How:** `GET /search?q=http HTTP/1.1` — method `GET`, target `/search?q=http`, version `HTTP/1.1`.",
+      "- **vs.** the **status line** opens a response instead: `HTTP/1.1 404 Not Found`."
+     ]
+    },
+    {
+     "term": "Headers",
+     "lines": [
+      "**Headers** — `Name: value` pairs, one per line, ending with a blank line.",
+      "- **Why:** they carry everything the protocol needs to know that isn't the body: content type, length, host, credentials, cache rules.",
+      "- **How:** case-insensitive names, terminated by an empty line, which is what tells the parser the body starts next.",
+      "- **e.g.** `Host: example.com`, `Content-Type: application/json`, `Content-Length: 42`.",
+      "- **Gotcha:** `Host` is the one request header HTTP/1.1 makes mandatory — one IP can serve many sites, so the server needs to be told which one you meant."
+     ]
+    },
+    {
+     "term": "Body",
+     "lines": [
+      "**Body** — the optional payload after the blank line.",
+      "- **Why:** `GET` rarely has one; `POST` and `PUT` almost always do.",
+      "- **How:** its length is given by `Content-Length`, or framed in pieces by `Transfer-Encoding: chunked`."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Statelessness, and what it forces",
+   "cards": [
+    {
+     "term": "Statelessness",
+     "lines": [
+      "**Statelessness** — the server treats every request as if it had never seen you before.",
+      "- **Why:** it makes servers cheap to scale, because any server can answer any request. It also means a logged-in user is a fiction the client has to re-establish on every single request.",
+      "- **How:** the client re-sends its identity each time, usually a `Cookie` header or an `Authorization: Bearer …` token.",
+      "- **vs.** a **session** is state the *server* keeps, found by an opaque id in a cookie. A **token** carries the claims itself, so the server stores nothing."
+     ]
+    },
+    {
+     "term": "Cookie",
+     "lines": [
+      "**Cookie** — a small named value the server asks the browser to store and send back.",
+      "- **How:** response says `Set-Cookie: sid=abc123; HttpOnly; Secure; SameSite=Lax`; every later matching request carries `Cookie: sid=abc123`.",
+      "- **Why:** it is the standard answer to statelessness — the browser becomes the thing that remembers.",
+      "- **Gotcha:** `HttpOnly` hides it from JavaScript, `Secure` restricts it to HTTPS, `SameSite` limits cross-site sending. Leaving those off is how session cookies get stolen."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Methods and the promises they make",
+   "cards": [
+    {
+     "term": "Safe method",
+     "lines": [
+      "**Safe method** — one that is only meant to read.",
+      "- **e.g.** `GET`, `HEAD`, `OPTIONS`.",
+      "- **Gotcha:** the protocol cannot enforce it. A `GET /delete?id=7` that really deletes is legal HTTP and a genuinely bad idea — crawlers, prefetchers and link previews follow `GET` links unasked."
+     ]
+    },
+    {
+     "term": "Idempotent method",
+     "lines": [
+      "**Idempotent method** — repeating it has the same effect as doing it once.",
+      "- **e.g.** `GET`, `PUT`, `DELETE`, `HEAD`. Deleting the same row twice leaves it deleted.",
+      "- **vs.** `POST` is neither safe nor idempotent, which is exactly why a browser warns you before resubmitting a form."
+     ]
+    },
+    {
+     "term": "PUT vs POST",
+     "lines": [
+      "**PUT vs POST** — `PUT` replaces the resource at a target the client chose; `POST` submits data to a resource that decides what to do with it.",
+      "- **e.g.** `PUT /users/7` overwrites user 7. `POST /users` creates a user and tells you its new URL in `Location`."
+     ]
+    }
+   ]
+  }
+ ],
+ "hooks": [
+  {
+   "q": "What three things does a request line contain?",
+   "a": "The method, the request target, and the protocol version — e.g. `GET /search?q=http HTTP/1.1`."
+  },
+  {
+   "q": "What tells an HTTP parser that the headers have ended and the body has begun?",
+   "a": "A blank line. Headers are terminated by an empty line, and anything after it is body."
+  },
+  {
+   "q": "Which request header does HTTP/1.1 make mandatory, and why?",
+   "a": "`Host`. One IP address can serve many sites, so the server must be told which one the request is for."
+  },
+  {
+   "q": "What does \"stateless\" actually cost you?",
+   "a": "The server remembers nothing between requests, so the client must re-prove who it is on every request — that is why cookies and tokens exist."
+  },
+  {
+   "q": "What is the difference between a session and a token?",
+   "a": "A session keeps the state on the server and the cookie holds only an opaque id; a token carries the claims itself, so the server stores nothing."
+  },
+  {
+   "q": "What does `HttpOnly` do to a cookie?",
+   "a": "It prevents JavaScript from reading it, so an XSS bug can't simply exfiltrate the session."
+  },
+  {
+   "q": "What does it mean for a method to be *safe*?",
+   "a": "It is intended to read only and not change server state. The protocol cannot enforce it — a `GET` that deletes is legal and dangerous."
+  },
+  {
+   "q": "Why is a `GET` that deletes something especially bad?",
+   "a": "Crawlers, prefetchers and link previews follow `GET` links without being asked, so the deletion happens unattended."
+  },
+  {
+   "q": "What does *idempotent* mean, and which common method isn't?",
+   "a": "Repeating the request has the same effect as doing it once. `POST` is not idempotent, which is why browsers warn before resubmitting a form."
+  },
+  {
+   "q": "When would you use `PUT` rather than `POST`?",
+   "a": "When the client picks the target and is replacing the whole resource there. `POST` submits to a resource that decides what to do, typically creating a new one."
+  },
+  {
+   "q": "How is a body's length communicated?",
+   "a": "Either `Content-Length` in bytes, or `Transfer-Encoding: chunked`, which frames the body in self-describing pieces. ---"
+  }
+ ],
+ "vocab": [
+  {
+   "term": "request line",
+   "def": "method, target and version, the first line of a request",
+   "card": [
+    0,
+    0
+   ]
+  },
+  {
+   "term": "status line",
+   "def": "version, status code and reason phrase, the first line of a response"
+  },
+  {
+   "term": "header",
+   "def": "a `Name: value` metadata pair",
+   "card": [
+    0,
+    1
+   ]
+  },
+  {
+   "term": "body",
+   "def": "the optional payload after the blank line",
+   "card": [
+    0,
+    2
+   ]
+  },
+  {
+   "term": "Host",
+   "def": "the mandatory HTTP/1.1 header naming the site you want"
+  },
+  {
+   "term": "Content-Length",
+   "def": "the body's size in bytes"
+  },
+  {
+   "term": "statelessness",
+   "def": "the server keeps no memory between requests",
+   "card": [
+    1,
+    0
+   ]
+  },
+  {
+   "term": "session",
+   "def": "server-side state found by an id in a cookie"
+  },
+  {
+   "term": "token",
+   "def": "self-describing credential that needs no server storage"
+  },
+  {
+   "term": "cookie",
+   "def": "a value the server asks the browser to store and resend",
+   "card": [
+    1,
+    1
+   ]
+  },
+  {
+   "term": "HttpOnly",
+   "def": "cookie flag hiding it from JavaScript"
+  },
+  {
+   "term": "SameSite",
+   "def": "cookie flag limiting cross-site sending"
+  },
+  {
+   "term": "safe method",
+   "def": "read-only by intent",
+   "card": [
+    2,
+    0
+   ]
+  },
+  {
+   "term": "idempotent method",
+   "def": "repeating it changes nothing further",
+   "card": [
+    2,
+    1
+   ]
+  },
+  {
+   "term": "PUT",
+   "def": "replace the resource at a client-chosen target",
+   "card": [
+    2,
+    2
+   ]
+  },
+  {
+   "term": "POST",
+   "def": "submit data and let the resource decide",
+   "card": [
+    2,
+    2
+   ]
+  }
+ ]
+}

@@ -1,0 +1,342 @@
+{
+ "id": "part2",
+ "title": "Part 2 — Making it fast: precision, compile, kernels",
+ "chapters": "2",
+ "sections": [
+  {
+   "id": "A",
+   "name": "Hardware and precision formats",
+   "tier": 1
+  },
+  {
+   "id": "B",
+   "name": "TF32 and bfloat16 in practice",
+   "tier": 1
+  },
+  {
+   "id": "C",
+   "name": "Memory hierarchy and compilation",
+   "tier": 1
+  },
+  {
+   "id": "D",
+   "name": "FlashAttention",
+   "tier": 1
+  },
+  {
+   "id": "E",
+   "name": "Nice numbers and honest benchmarking",
+   "tier": 1
+  },
+  {
+   "id": "F",
+   "name": "Data-sheet trivia",
+   "tier": 2
+  },
+  {
+   "id": "Z",
+   "name": "Sequences",
+   "tier": 1
+  }
+ ],
+ "questions": [
+  {
+   "n": 1,
+   "section": "A",
+   "tier": 1,
+   "q": "What does it mean that a training step is **memory-bandwidth-bound**?",
+   "options": [
+    "The tensor cores sit idle much of the time because data cannot be fed fast enough",
+    "The model no longer fits in GPU memory, so activations must be recomputed on demand",
+    "The gradients exceed the bus width, so each all-reduce has to be split into chunks",
+    "The batch is too small to saturate the cores, so raising it is the only real fix"
+   ],
+   "answer": "a",
+   "explain": "The limit is the rate of data movement, not arithmetic — which is why almost every win in this part moves fewer bytes."
+  },
+  {
+   "n": 2,
+   "section": "A",
+   "tier": 1,
+   "q": "What is a **tensor core**, precisely?",
+   "options": [
+    "A dedicated on-die cache that holds the weights of the current layer during a matmul",
+    "An instruction in the GPU architecture that performs a small 4×4 matrix multiply",
+    "A scheduler that assigns matrix multiplications to the streaming multiprocessors",
+    "A separate coprocessor that handles reduced-precision arithmetic asynchronously"
+   ],
+   "answer": "b",
+   "explain": "It is an instruction with configurable input, accumulate and output precisions. Larger matmuls decompose into it."
+  },
+  {
+   "n": 3,
+   "section": "A",
+   "tier": 1,
+   "q": "Why is INT8 used for inference but not for training?",
+   "options": [
+    "Its dynamic range is too narrow to hold the activations of a deep residual network",
+    "Autograd cannot propagate gradients through an integer tensor without a custom rule",
+    "Its spacing is uniform, while training wants a float to match roughly normal values",
+    "It is only wired to the inference path of the tensor cores and not the training path"
+   ],
+   "answer": "c",
+   "explain": "Weights and activations are distributed roughly normally, and a float representation matches that far better than uniform integer spacing."
+  },
+  {
+   "n": 4,
+   "section": "A",
+   "tier": 1,
+   "q": "Which single matrix multiply dominates GPT-2 124M's compute?",
+   "options": [
+    "The 768 → 3072 projection at the start of each of the twelve MLP blocks in the stack",
+    "The query-key product, which is quadratic in the 1024-token sequence length",
+    "The 768 → 2304 fused projection that produces the queries, keys and values at once",
+    "The final classifier, which multiplies the 768 channels up to the 50257 vocabulary"
+   ],
+   "answer": "d",
+   "explain": "At this model size the classifier's 768 × 50257 matmul dwarfs everything else in the network."
+  },
+  {
+   "n": 5,
+   "section": "B",
+   "tier": 1,
+   "q": "What does **TF32** truncate, and what stays in FP32?",
+   "options": [
+    "It crops mantissa bits, while the inputs, outputs and the accumulate all stay FP32",
+    "It crops exponent bits, while the mantissa and the accumulation both remain FP32",
+    "It crops both, and only the accumulate is kept in FP32 to limit the error growth",
+    "It stores weights in 19 bits and keeps activations and gradients at full FP32 width"
+   ],
+   "answer": "a",
+   "explain": "Sign and all 8 exponent bits survive; the mantissa is cropped (19 bits total). Inputs, outputs and accumulate remain FP32."
+  },
+  {
+   "n": 6,
+   "section": "B",
+   "tier": 1,
+   "q": "The data sheet promises 8× from TF32 but the step time improves only about 3×. Why?",
+   "options": [
+    "The kernels fall back to FP32 whenever a tensor's shape is not a multiple of eight",
+    "The remaining time is spent in the Python interpreter rather than in the GPU kernels",
+    "Only the multiply got faster — every number moved is still 32 bits, so it stays memory-bound",
+    "The accumulate is still FP32, and accumulation is the dominant cost inside a matmul"
+   ],
+   "answer": "c",
+   "explain": "TF32 shrinks the arithmetic, not the traffic. 1000 ms → ~333 ms, then bf16 is what starts shrinking the bytes."
+  },
+  {
+   "n": 7,
+   "section": "B",
+   "tier": 1,
+   "q": "Why does FP16 training need gradient scalers when **bfloat16** does not?",
+   "options": [
+    "FP16 has fewer mantissa bits, so small gradients round to zero without amplification",
+    "FP16 reduces the exponent range, so values leave the representable range; bf16 keeps FP32's range",
+    "FP16 is not supported by autocast, so the scaling has to be applied by hand instead",
+    "FP16 accumulates in FP16 rather than FP32, which loses precision on long summations"
+   ],
+   "answer": "b",
+   "explain": "bfloat16 sacrifices precision but keeps the full exponent range, which is exactly what removes the need for scalers."
+  },
+  {
+   "n": 8,
+   "section": "B",
+   "tier": 1,
+   "q": "What should `torch.autocast` wrap, and what must stay outside it?",
+   "options": [
+    "The whole step including the optimizer, since the update must run in the same dtype",
+    "Only the layers you have benchmarked as safe, leaving the rest at full precision",
+    "The data loading and the forward pass, so the inputs are cast before they are used",
+    "The forward pass and the loss only — the backward pass and optimizer step stay out"
+   ],
+   "answer": "d",
+   "explain": "That is PyTorch's own guidance: surround forward and loss, leave backward and step alone, and never cast tensors by hand."
+  },
+  {
+   "n": 9,
+   "section": "C",
+   "tier": 1,
+   "q": "What are the **two** things `torch.compile` does that make the code faster?",
+   "options": [
+    "It removes the Python interpreter from the forward pass, and it fuses kernels",
+    "It rewrites attention into FlashAttention, and it caches the compiled graph on disk",
+    "It moves the parameters into pinned memory, and it overlaps loading with compute",
+    "It quantizes the weights to bfloat16, and it schedules the layers across two streams"
+   ],
+   "answer": "a",
+   "explain": "Whole-graph compilation removes eager dispatch, and seeing the whole graph is what enables fusion. ~300 ms → ~130 ms."
+  },
+  {
+   "n": 10,
+   "section": "C",
+   "tier": 1,
+   "q": "What does **kernel fusion** actually save?",
+   "options": [
+    "Arithmetic — several cheap operations are algebraically collapsed into a single one",
+    "Kernel launch slots, so more of the streaming multiprocessors stay occupied at once",
+    "Memory traffic — one round trip to HBM instead of one per elementwise operation",
+    "Parameter memory, because intermediate tensors never need to be allocated at all"
+   ],
+   "answer": "c",
+   "explain": "Unfused, each elementwise op loads the tensor from HBM, does one cheap thing and writes it back. Fused, the chunk stays on-chip."
+  },
+  {
+   "n": 11,
+   "section": "C",
+   "tier": 1,
+   "q": "How does HBM compare with the memory on the GPU die?",
+   "options": [
+    "HBM is tens of gigabytes at roughly 2 TB/s; on-chip memory is tens of MB but far faster",
+    "HBM is tens of megabytes and very fast; on-chip caches are larger but slower to reach",
+    "They have the same latency, and HBM is preferred only because it is much larger",
+    "HBM is the CPU's DRAM seen through the PCIe bus, so every access crosses the link"
+   ],
+   "answer": "a",
+   "explain": "Two separate chips. On-die SRAM (L2, L1, registers) is scarce because it is expensive in silicon, but reaching HBM is what costs time."
+  },
+  {
+   "n": 12,
+   "section": "C",
+   "tier": 1,
+   "q": "Why can a compiler fuse a chain of elementwise ops that eager PyTorch cannot?",
+   "options": [
+    "Eager mode runs on the CPU, so it has no way to emit a fused CUDA kernel at all",
+    "Eager mode must keep every intermediate for the backward pass, so nothing can be dropped",
+    "Eager mode uses cuBLAS kernels, which are closed and therefore cannot be fused",
+    "Eager mode dispatches one op at a time with no knowledge of what comes next"
+   ],
+   "answer": "d",
+   "explain": "The interpreter is told 'cube this', then 'scale that', with no lookahead. The compiler sees the whole chain and plans the traffic."
+  },
+  {
+   "n": 13,
+   "section": "D",
+   "tier": 1,
+   "q": "Why is FlashAttention beyond what `torch.compile` can discover on its own?",
+   "options": [
+    "The attention code calls into cuBLAS, which the compiler treats as an opaque block",
+    "It is an algorithmic rewrite of attention, not a mechanical fusion of the ops written",
+    "The causal mask is a registered buffer, and the compiler refuses to fuse across buffers",
+    "The softmax is numerically unstable, so the compiler will not reorder anything near it"
+   ],
+   "answer": "b",
+   "explain": "Fusion rearranges what you wrote; FlashAttention computes attention differently. You have to ask for it by name."
+  },
+  {
+   "n": 14,
+   "section": "D",
+   "tier": 1,
+   "q": "What does FlashAttention refuse to materialize, and roughly how big is it?",
+   "options": [
+    "The value projection — 768 × 768 per layer, re-derived from the keys when needed",
+    "The gradient of the softmax, recomputed in the backward pass rather than stored",
+    "The T × T attention matrix — about a million numbers per head, per batch element",
+    "The concatenated head outputs, streamed straight into the output projection instead"
+   ],
+   "answer": "c",
+   "explain": "At T = 1024 that matrix is ~1 M numbers for a single head and batch index. Never writing it to HBM is the whole trick."
+  },
+  {
+   "n": 15,
+   "section": "D",
+   "tier": 1,
+   "q": "FlashAttention performs **more** FLOPs than the naive implementation and is still faster. What does that teach?",
+   "options": [
+    "That FLOP counts are only meaningful once you have also fixed the model's precision",
+    "That the theoretical FLOP count is usually an underestimate of the work really done",
+    "That the extra FLOPs run on otherwise idle FP64 units, so they are effectively free",
+    "That FLOP count is not runtime — the memory access pattern is what dominates"
+   ],
+   "answer": "d",
+   "explain": "Cited at up to 7.6× faster while doing more arithmetic, because it avoids the expensive part: loads and stores to HBM."
+  },
+  {
+   "n": 16,
+   "section": "D",
+   "tier": 1,
+   "q": "What earlier trick makes FlashAttention possible, and where did it come from?",
+   "options": [
+    "The online softmax, from Nvidia in 2018 — running statistics that let softmax be incremental",
+    "Gradient checkpointing, from the memory-efficient training literature of around 2016",
+    "The log-sum-exp shift, introduced with the original Transformer to stabilize softmax",
+    "Blocked matrix multiplication, which cuBLAS has used for tiling since long before"
+   ],
+   "answer": "a",
+   "explain": "Nvidia published the incremental softmax (a running max `m` and normalizer `l`) four years before FlashAttention put it to work."
+  },
+  {
+   "n": 17,
+   "section": "E",
+   "tier": 1,
+   "q": "Why do 'ugly' tensor sizes run slowly on a GPU?",
+   "options": [
+    "Odd sizes force an extra padding copy before every kernel launch, doubling the traffic",
+    "The memory allocator rounds allocations up, so odd shapes waste bandwidth on padding",
+    "Kernels are built around power-of-two block tiles, so remainders need boundary kernels",
+    "Odd dimensions cannot be split across streaming multiprocessors, so one SM does the rest"
+   ],
+   "answer": "c",
+   "explain": "Kernels chunk the input into tiles of 16/32/64/128, then a separate, often very inefficient pass mops up whatever is left over."
+  },
+  {
+   "n": 18,
+   "section": "E",
+   "tier": 1,
+   "q": "Padding the vocabulary from 50257 to 50304 **adds** parameters and FLOPs. Why is it still a win?",
+   "options": [
+    "The added rows are never indexed and the extra logits get driven to −∞ like unused tokens",
+    "The added rows absorb rare tokens, which shortens the average sequence in each batch",
+    "The extra logits act as a learned temperature, which slightly stabilizes the softmax",
+    "The padding is dropped again by the compiler once it sees those rows carry no gradient"
+   ],
+   "answer": "a",
+   "explain": "Harmless — the tokenizer never emits those ids, and the classifier already suppresses thousands of unused real tokens. The nicer shape makes the kernels faster anyway."
+  },
+  {
+   "n": 19,
+   "section": "E",
+   "tier": 1,
+   "q": "Why must you call `torch.cuda.synchronize()` before reading the clock?",
+   "options": [
+    "Because the GPU clock and the CPU clock drift, and syncing re-aligns the two timers",
+    "Because the CPU only queues work, so otherwise you time enqueueing, not execution",
+    "Because kernels launched from different streams complete in a nondeterministic order",
+    "Because autocast defers its dtype conversions until the next synchronization point"
+   ],
+   "answer": "b",
+   "explain": "The CPU races ahead scheduling kernels. Without a sync you measure how fast work is queued, not how fast it finishes."
+  },
+  {
+   "n": 20,
+   "section": "F",
+   "tier": 2,
+   "q": "What do Nvidia's highest asterisked throughput figures assume?",
+   "options": [
+    "That the batch is large enough to keep every streaming multiprocessor fully occupied",
+    "That the model is served rather than trained, so no backward pass is being measured",
+    "That the data already sits in on-chip memory, removing the HBM round trip entirely",
+    "Sparsity, which this code does not use — so read the non-sparsity column instead"
+   ],
+   "answer": "d",
+   "explain": "The FP32/TF32/BF16 figures of 19.5/156/312 TFLOPS are the honest ones; the asterisked numbers assume sparsity."
+  },
+  {
+   "n": 21,
+   "section": "Z",
+   "tier": 1,
+   "type": "order",
+   "q": "Order the six speedups by when they were applied, from the FP32 baseline to ~93 ms per step.",
+   "items": [
+    "TF32 matmul precision — 1000 ms → ~333 ms",
+    "bfloat16 autocast on the forward pass and loss — ~333 ms → ~300 ms",
+    "torch.compile, removing the interpreter and fusing kernels — ~300 ms → ~130 ms",
+    "FlashAttention via scaled_dot_product_attention — ~130 ms → ~96 ms",
+    "Padding the vocabulary to 50304 — ~96 ms → ~93 ms"
+   ],
+   "explain": "Precision first (cheapest), then the compiler, then the one fusion the compiler cannot find, then the shape fix. About 11× in total, with no change to the math."
+  }
+ ],
+ "notes": {
+  "authoring": "Section F is data-sheet trivia and stays Tier 2. Everything else here changes how you would actually write or profile a training loop."
+ }
+}

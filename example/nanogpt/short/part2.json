@@ -1,0 +1,33 @@
+{
+ "id": "part2", "chapter": "2", "title": "Part 2 — write it out",
+ "questions": [
+  {"n": 1, "tier": 1, "concept": "memory-bound reasoning",
+   "q": "Explain what 'memory-bandwidth-bound' means, and use it to predict why TF32 delivered ~3× rather than the data sheet's 8×.",
+   "rubric": ["The limit is the rate of data movement, not the arithmetic throughput", "Tensor cores idle waiting for operands; ~60 % utilization is already very good", "TF32 truncates only *inside* the instruction — every stored number is still 32 bits", "So the traffic is unchanged and only the multiply got faster", "1000 ms → ~333 ms; bf16 is what starts reducing the bytes moved"],
+   "explain": "The prediction is the point: if you can say what a change does to memory traffic, you can guess its payoff before running it."},
+  {"n": 2, "tier": 1, "concept": "precision formats",
+   "q": "Contrast FP32, TF32, bfloat16 and float16 on range, precision, and what each demands of your code.",
+   "rubric": ["FP32: full range and precision, PyTorch's default for parameters and activations", "TF32: FP32's sign and exponent, cropped mantissa; internal to the tensor-core instruction, no code changes", "bfloat16: FP32's full exponent range, truncated mantissa — no gradient scaler needed", "float16: reduced exponent range, so it needs gradient scalers", "Only bf16/fp16 change the dtypes visible in your tensors"],
+   "explain": "Range versus precision is the axis that matters: bf16 gives up precision, fp16 gives up range, and that single difference is what the scalers exist for."},
+  {"n": 3, "tier": 1, "concept": "autocast usage",
+   "q": "Write the mixed-precision change to a training step and state the rule about what it must and must not wrap.",
+   "rubric": ["`with torch.autocast(device_type='cuda', dtype=torch.bfloat16):` around the forward pass", "The loss computation goes inside it too", "`backward()` and `optimizer.step()` stay outside", "Never call `.bfloat16()` on tensors or parameters yourself", "Result: activations become bf16 while parameters stay float32 — hence 'mixed'"],
+   "explain": "The failure mode of getting this wrong is subtle rather than loud, which is why the rule is worth memorizing verbatim."},
+  {"n": 4, "tier": 1, "concept": "kernel fusion",
+   "q": "Trace the memory traffic of an unfused four-operation elementwise chain, then of the fused version. Where does the saving come from?",
+   "rubric": ["Unfused: each op is its own kernel — load the tensor from HBM, compute, write back", "So four ops means four full HBM round trips", "Fused: stream a chunk on-chip once, do all four operations there, write back once", "The arithmetic was never the cost; the traffic was", "On-chip memory is tens of MB but far faster than HBM's tens of GB at ~2 TB/s"],
+   "explain": "If you can narrate the round trips, `torch.compile`'s speedup stops being magic and becomes predictable."},
+  {"n": 5, "tier": 1, "concept": "FlashAttention",
+   "q": "Explain FlashAttention to someone who knows attention: what it avoids, what makes it possible, and why `torch.compile` cannot find it.",
+   "rubric": ["It never materializes the T × T attention matrix in HBM (~1 M numbers per head per batch element at T=1024)", "It is enabled by the online softmax — running statistics that make softmax incremental", "That trick came from Nvidia in 2018, four years earlier", "It does *more* FLOPs and is still faster, because it avoids HBM loads and stores", "`torch.compile` fuses what you wrote; this is an algorithmic rewrite, so you must call it explicitly", "In PyTorch: `F.scaled_dot_product_attention(q, k, v, is_causal=True)`"],
+   "explain": "Two claims must survive: never materializing the matrix, and FLOPs ≠ runtime."},
+  {"n": 6, "tier": 1, "concept": "nice numbers",
+   "q": "Explain why padding the vocabulary from 50257 to 50304 speeds the model up, and argue that it is harmless.",
+   "rubric": ["CUDA kernels are written around power-of-two block tiles (16/32/64/128)", "A size that doesn't divide evenly triggers a separate, inefficient boundary kernel", "50304 divides by 128; 50257 is odd", "Harmless: the extra embedding rows are never indexed by the tokenizer", "The extra logits get driven to −∞, exactly like the many real tokens that never occur", "Cost is a little memory and more FLOPs — and it still runs faster (~4 %, or ~30 % on older PyTorch)"],
+   "explain": "The counter-intuitive part is doing more arithmetic to go faster; the harmlessness argument is what makes it safe to do."},
+  {"n": 7, "tier": 1, "concept": "honest benchmarking",
+   "q": "You are asked to measure milliseconds per step on a GPU. List everything you would do to make the number trustworthy.",
+   "rubric": ["`torch.cuda.synchronize()` before reading the clock — the CPU only queues work", "Discard the first iteration, which includes allocation and initialization", "Report tokens/second as well, since it survives changes to batch size", "Keep the batch a nice number, and note the dtype and whether compile is on", "Bonus: check the loss is unchanged when the change was supposed to be math-neutral"],
+   "explain": "The last point is what separates a speedup from a bug: FlashAttention and the vocab padding both had to leave the loss alone."}
+ ]
+}

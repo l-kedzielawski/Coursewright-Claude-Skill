@@ -1,0 +1,246 @@
+{
+ "id": "part1",
+ "title": "Part 1 — Building the model and the first training loop",
+ "chapters": "1",
+ "sections": [
+  {"id": "A", "name": "Model shape and vocabulary", "tier": 1},
+  {"id": "B", "name": "Architecture of a block", "tier": 1},
+  {"id": "C", "name": "Loss, batching and sanity checks", "tier": 1},
+  {"id": "D", "name": "Weight tying and initialization", "tier": 1},
+  {"id": "E", "name": "Provenance and history", "tier": 2},
+  {"id": "Z", "name": "Sequences", "tier": 1}
+ ],
+ "questions": [
+  {"n": 1, "section": "A", "tier": 1,
+   "q": "Which set of numbers is the GPT-2 **124M** configuration?",
+   "options": [
+    "12 layers, 12 heads, 768 embedding channels, 1024 block size, 50257 vocabulary",
+    "12 layers, 16 heads, 1024 embedding channels, 2048 block size, 50257 vocabulary",
+    "24 layers, 12 heads, 768 embedding channels, 1024 block size, 32000 vocabulary",
+    "12 layers, 12 heads, 3072 embedding channels, 512 block size, 65536 vocabulary"
+   ],
+   "answer": "a",
+   "explain": "12 layers, 12 heads, 768 channels, 1024 context, 50257 vocab. 2048 context belongs to GPT-3."},
+
+  {"n": 2, "section": "A", "tier": 1,
+   "q": "The GPT-2 vocabulary size of **50257** decomposes into which three pieces?",
+   "options": [
+    "50,000 English words, 256 punctuation marks, and one unknown-word fallback token",
+    "49,000 BPE merges, 1,256 reserved slots, and one padding token used for batching",
+    "50,000 BPE merges, 256 raw byte tokens, and one `<|endoftext|>` special token",
+    "50,256 learned subword units plus one classifier bias entry appended at the end"
+   ],
+   "answer": "c",
+   "explain": "50,000 merges + the 256 byte-level leaves of the BPE tree + `<|endoftext|>` (id 50256)."},
+
+  {"n": 3, "section": "A", "tier": 1,
+   "q": "Why does the forward pass build its position indices with `device=idx.device`?",
+   "options": [
+    "So the positions are recomputed on every call instead of being cached as a buffer",
+    "So the position tensor lands on the same device as the input and the addition works",
+    "So the learned position table can be sharded across all of the available GPUs",
+    "So gradients reach the position embeddings instead of being silently discarded"
+   ],
+   "answer": "b",
+   "explain": "The input may be on CPU, CUDA or MPS. Building positions on `idx`'s device is what prevents a device mismatch on the add."},
+
+  {"n": 4, "section": "B", "tier": 1,
+   "q": "What two architectural changes does GPT-2 make to the original Transformer decoder?",
+   "options": [
+    "Attention becomes multi-query, and the feed-forward width is halved to save memory",
+    "Positions become sinusoidal, and the residual connections are moved inside the MLP",
+    "The layer norms are removed entirely, and a second classifier head is added on top",
+    "Layer norms move to before each sub-layer, and one is added before the classifier"
+   ],
+   "answer": "d",
+   "explain": "Pre-norm instead of post-norm, plus the extra final layer norm — GPT-2 paper §2.3."},
+
+  {"n": 5, "section": "B", "tier": 1,
+   "q": "Why is a **clean residual stream** — normalization sitting outside it — good for optimization?",
+   "options": [
+    "Addition splits gradient equally, so it reaches the tokens without passing a norm",
+    "It removes the need to store activations, so the backward pass uses far less memory",
+    "It lets every block see the raw token embeddings again at each layer of the network",
+    "It holds the residual stream's variance constant, so no init scaling is required"
+   ],
+   "answer": "a",
+   "explain": "Addition distributes gradient to both branches, so the gradient path from the loss to the tokens is unobstructed; the blocks still contribute on the side."},
+
+  {"n": 6, "section": "B", "tier": 1,
+   "q": "In the map-reduce reading of a Transformer block, which part is the **reduce**?",
+   "options": [
+    "The MLP — it reduces 3072 channels back down to the model's 768 embedding width",
+    "The layer norm — it reduces each activation vector to zero mean and unit variance",
+    "Attention — the only operation where information crosses between token positions",
+    "The classifier — it reduces the 768 channels to one logit per vocabulary entry"
+   ],
+   "answer": "c",
+   "explain": "Attention is the aggregation across the sequence — a masked weighted sum. The MLP is the per-token map."},
+
+  {"n": 7, "section": "B", "tier": 1,
+   "q": "What is the MLP's inner width in GPT-2 124M, and what sits between its two projections?",
+   "options": [
+    "1536, i.e. twice 768, with a ReLU nonlinearity and a dropout layer between them",
+    "3072, i.e. four times 768, with a GELU nonlinearity between the two projections",
+    "768, unchanged, with a GELU nonlinearity and a layer norm between the projections",
+    "12288, i.e. sixteen times 768, with a SwiGLU gate placed between the projections"
+   ],
+   "answer": "b",
+   "explain": "768 → 3072 → 768, the classic 4× inner width, with tanh-approximate GELU in the middle."},
+
+  {"n": 8, "section": "B", "tier": 1,
+   "q": "What problem with ReLU does GELU avoid?",
+   "options": [
+    "Exploding activations — ReLU is unbounded above, so deep stacks can overflow in bf16",
+    "The vanishing gradient — ReLU saturates at both ends and squashes the backward signal",
+    "Non-differentiability — ReLU has no derivative anywhere, so autograd cannot use it",
+    "The dead neuron — ReLU's flat tail gives exactly zero gradient in that whole region"
+   ],
+   "answer": "d",
+   "explain": "An activation landing in ReLU's flat tail gets no gradient and never adapts. GELU always has a local gradient."},
+
+  {"n": 9, "section": "C", "tier": 1,
+   "q": "What loss should a correctly initialized GPT-2 print on its very first batch?",
+   "options": [
+    "About 10.82 — the negative log likelihood of a uniform choice over 50257 tokens",
+    "About 0.0 — an untrained network puts all of its probability mass on one token",
+    "About 6.6 — the point reached once the never-occurring tokens are pushed to zero",
+    "About 50257 — the loss scales with vocabulary size before any training happens"
+   ],
+   "answer": "a",
+   "explain": "`-ln(1/50257) ≈ 10.82`. Roughly that value means the initial distribution is diffuse, not confidently wrong."},
+
+  {"n": 10, "section": "C", "tier": 1,
+   "q": "Why must the logits be reshaped before being passed to `F.cross_entropy`?",
+   "options": [
+    "It expects probabilities rather than logits, so a softmax has to be applied first",
+    "It requires the vocabulary dimension first, so the tensor has to be transposed",
+    "It will not take a (B, T, vocab) input, so it becomes (B*T, vocab) and (B*T,)",
+    "It sums over the batch by default, so the batch axis must be collapsed by hand"
+   ],
+   "answer": "c",
+   "explain": "Cross entropy refuses the three-dimensional input; flatten to one row per example and one target per row."},
+
+  {"n": 11, "section": "C", "tier": 1,
+   "q": "Why does the data loader fetch `B*T + 1` tokens rather than `B*T`?",
+   "options": [
+    "One slot is reserved for the `<|endoftext|>` token that terminates every batch row",
+    "The last input token still needs a next-token label, and the extra token is that label",
+    "The extra token is a lookahead used to decide where to place the causal mask",
+    "Cross entropy discards the first prediction, so an extra token restores the count"
+   ],
+   "answer": "b",
+   "explain": "`x = buf[:-1].view(B, T)` and `y = buf[1:].view(B, T)` — the `+1` is what makes the final label exist."},
+
+  {"n": 12, "section": "C", "tier": 1,
+   "q": "Why must `optimizer.zero_grad()` be called at the top of every training step?",
+   "options": [
+    "AdamW's `m` and `v` buffers must be cleared or the momentum estimate goes stale",
+    "PyTorch frees the computation graph on `step()`, and zeroing rebuilds it in time",
+    "The gradients live on the GPU and must be re-allocated each step to avoid leaks",
+    "`backward()` accumulates with `+=`, so the previous step's gradients would remain"
+   ],
+   "answer": "d",
+   "explain": "Backward deposits gradients additively. Not zeroing means training on a running sum of every past step."},
+
+  {"n": 13, "section": "C", "tier": 1,
+   "q": "What is the first smoke test that a new training loop is wired up correctly?",
+   "options": [
+    "Overfit a single batch — loop on one batch and watch the loss crush toward zero",
+    "Run one epoch and confirm the validation loss is lower than the training loss",
+    "Compare the gradient norm against a finite-difference estimate for every weight",
+    "Train two steps at learning rate zero and confirm the parameters never change"
+   ],
+   "answer": "a",
+   "explain": "If the model cannot memorize one batch, nothing downstream is worth debugging."},
+
+  {"n": 14, "section": "D", "tier": 1,
+   "q": "How can you verify in a released checkpoint that GPT-2 **ties** its embedding and classifier?",
+   "options": [
+    "The classifier weight is the transpose of the embedding, checked by an `allclose` call",
+    "The classifier carries no bias term, which only ever happens when weights are tied",
+    "The two tensors are element-wise equal and share the same underlying data pointer",
+    "The embedding table appears twice in the state dict under two different key names"
+   ],
+   "answer": "c",
+   "explain": "Same shape and equal elements would be a coincidence; an identical `data_ptr()` proves it is one tensor used twice."},
+
+  {"n": 15, "section": "D", "tier": 1,
+   "q": "How much of GPT-2 124M does weight tying save?",
+   "options": [
+    "About 12 M parameters of 124 M, roughly 10 % of the model's total",
+    "About 40 M parameters of 124 M, roughly 30 % of the model's total",
+    "About 62 M parameters of 124 M, roughly half of the model's total",
+    "About 4 M parameters of 124 M, roughly 3 % of the model's total"
+   ],
+   "answer": "b",
+   "explain": "768 × 50257 ≈ 40 M, about 30 % of a 124 M model — which is also why it helps when training is short."},
+
+  {"n": 16, "section": "D", "tier": 1,
+   "q": "GPT-2 scales residual-layer weights at init by `1/sqrt(N)`. What is **N**, and why that value?",
+   "options": [
+    "The layer count, since each of the 12 blocks contributes once to the residual stream",
+    "The embedding width, since the variance grows with the number of channels summed",
+    "The block size, since every position adds its own contribution to the same stream",
+    "Twice the layer count, since each layer writes into the residual stream two times"
+   ],
+   "answer": "d",
+   "explain": "Attention and the MLP each add to the stream, so N = 2 · n_layer. The scaling cancels the variance growth from repeated addition."},
+
+  {"n": 17, "section": "D", "tier": 1,
+   "q": "Why does the init code set biases to zero **explicitly** rather than leaving them alone?",
+   "options": [
+    "PyTorch's default bias init is uniform, so zeros only happen if you ask for them",
+    "PyTorch leaves biases uninitialized, so they hold whatever was in that memory before",
+    "PyTorch ties bias init to the weight std, which would make them 0.02 rather than zero",
+    "PyTorch initializes biases to one, which would shift every activation on the forward pass"
+   ],
+   "answer": "a",
+   "explain": "The default is a uniform distribution, not zero — so matching OpenAI's init means writing the zeros yourself."},
+
+  {"n": 18, "section": "E", "tier": 2,
+   "q": "What is the asymmetry between what the GPT-2 and GPT-3 releases published?",
+   "options": [
+    "GPT-2 released both weights and full training code; GPT-3 released neither of them",
+    "GPT-2 released its dataset but not its weights; GPT-3 released weights but no data",
+    "GPT-2 released weights but few training details; GPT-3 gave details but no weights",
+    "GPT-2 released a PyTorch implementation; GPT-3 released only a TensorFlow version"
+   ],
+   "answer": "c",
+   "explain": "Hence the odd workflow: load GPT-2's weights, but take the hyperparameters from GPT-3's tables."},
+
+  {"n": 19, "section": "E", "tier": 2,
+   "q": "Why does GPT-2 use the **tanh approximation** of GELU rather than the exact form?",
+   "options": [
+    "It is measurably more accurate than the exact form on the distributions seen in training",
+    "Historical accident — `erf` was slow in TensorFlow, and BERT and GPT-2 inherited it",
+    "The exact form has no closed-form derivative, so autograd cannot differentiate it",
+    "The approximation is required for the tensor cores to run the nonlinearity in bf16"
+   ],
+   "answer": "b",
+   "explain": "A performance workaround from the TensorFlow era that got baked into two model families. Reproducing GPT-2 means keeping it."},
+
+  {"n": 20, "section": "E", "tier": 2,
+   "q": "How do GPT-2's position embeddings differ from the original Transformer's?",
+   "options": [
+    "GPT-2 makes them relative per attention head; the Transformer used absolute offsets",
+    "GPT-2 shares one vector across all positions; the Transformer used one per position",
+    "GPT-2 applies them at every block; the Transformer added them only at the input layer",
+    "GPT-2 learns them as ordinary parameters; the Transformer fixed them to sinusoids"
+   ],
+   "answer": "d",
+   "explain": "Learned from random init — and they come out looking sinusoid-like anyway, which is the interesting part."},
+
+  {"n": 21, "section": "Z", "tier": 1, "type": "order",
+   "q": "Order the stages of GPT-2's forward pass, from token ids to a loss.",
+   "items": [
+    "Look up token embeddings and add the learned position embeddings",
+    "Run the 12 pre-norm blocks — attention, then MLP, each added to the residual stream",
+    "Apply the final layer norm that GPT-2 added before the classifier",
+    "Project to vocabulary logits with the tied classifier head",
+    "Flatten to (B*T, vocab) and take cross entropy against the shifted targets"
+   ],
+   "explain": "Embeddings → blocks → the added final norm → tied classifier → flattened cross entropy."}
+ ],
+ "notes": {"authoring": "Tier 1 is everything load-bearing for reading or writing a training script. Tier 2 (section E) is provenance and historical trivia — worth knowing, not worth drilling."}
+}

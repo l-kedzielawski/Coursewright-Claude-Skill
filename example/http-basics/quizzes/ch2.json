@@ -1,0 +1,215 @@
+{
+ "id": "ch2",
+ "title": "Ch 2 — Status Codes, Redirects and Caching",
+ "chapters": "2",
+ "sections": [
+  {
+   "id": "A",
+   "name": "Reading status codes",
+   "tier": 1
+  },
+  {
+   "id": "B",
+   "name": "Redirects",
+   "tier": 1
+  },
+  {
+   "id": "C",
+   "name": "Caching and validators",
+   "tier": 1
+  },
+  {
+   "id": "D",
+   "name": "Load and availability",
+   "tier": 2
+  }
+ ],
+ "questions": [
+  {
+   "n": 1,
+   "section": "A",
+   "tier": 1,
+   "q": "Why is the first digit of a status code worth knowing on its own?",
+   "options": [
+    "It gives the response class, so a client can handle a code it has never seen",
+    "It tells the client how many further requests it is permitted to send next",
+    "It encodes the API version, so a client can pick the right response parser",
+    "It marks whether the response body is text or a binary payload of some kind"
+   ],
+   "answer": "a",
+   "explain": "1xx info, 2xx success, 3xx redirect, 4xx client error, 5xx server error — an unknown 499 is still the client's fault."
+  },
+  {
+   "n": 2,
+   "section": "A",
+   "tier": 1,
+   "q": "What is the difference between **401** and **403**?",
+   "options": [
+    "401 is returned by the proxy in front of the app; 403 comes from the app itself",
+    "401 means the credentials expired; 403 means they were never presented at all",
+    "401 means you are not authenticated and get a challenge; 403 means you are, and still may not",
+    "401 is what a browser login returns; 403 is the equivalent for API clients presenting a bearer token"
+   ],
+   "answer": "c",
+   "explain": "401 asks *who are you?* and carries `WWW-Authenticate`. 403 says *I know, and the answer is no*."
+  },
+  {
+   "n": 3,
+   "section": "A",
+   "tier": 1,
+   "q": "A `DELETE` succeeds and there is nothing to return. Which status fits best?",
+   "options": [
+    "200 OK, with an empty body and `Content-Length: 0` set on the response",
+    "204 No Content, which means success with deliberately no body to send",
+    "202 Accepted, which reports that the request was queued for later work",
+    "205 Reset Content, which asks the client to clear the form it submitted"
+   ],
+   "answer": "b",
+   "explain": "204 is the code for *it worked and there is nothing to say*. 202 means the work has not happened yet."
+  },
+  {
+   "n": 4,
+   "section": "A",
+   "tier": 1,
+   "q": "What must accompany a **201 Created** response?",
+   "options": [
+    "An `ETag` header, so the client can later revalidate the new resource cheaply",
+    "A `Retry-After` header telling the client when the resource becomes readable",
+    "A `Content-Location` header repeating the URL the request was submitted to",
+    "A `Location` header giving the URL of the resource that was just created"
+   ],
+   "answer": "d",
+   "explain": "The client asked the server to create something; `Location` is where that something now lives."
+  },
+  {
+   "n": 5,
+   "section": "B",
+   "tier": 1,
+   "q": "Why does **307** exist when **302** already did?",
+   "options": [
+    "Because 302 is cached indefinitely by browsers, while 307 is never cached",
+    "Because browsers in practice turn a `POST` into a `GET` on 302; 307 preserves it",
+    "Because 302 may only be issued by the origin server and never by a proxy",
+    "Because 302 requires an absolute URL in `Location`, and 307 allows a relative one"
+   ],
+   "answer": "b",
+   "explain": "The method-rewriting behaviour of 302 became entrenched, so 307 was defined to say *keep the method and body*."
+  },
+  {
+   "n": 6,
+   "section": "B",
+   "tier": 1,
+   "q": "Which pair of redirects is **permanent**?",
+   "options": [
+    "302 and 307, because both instruct the client to try the new location first",
+    "303 and 307, because both were introduced to disambiguate the older codes",
+    "301 and 308, because both say the resource has a new home for good",
+    "301 and 302, because both predate the method-preserving redirect codes"
+   ],
+   "answer": "c",
+   "explain": "Permanence and method preservation are separate axes: 301/308 permanent, 302/307 temporary; 307/308 preserve the method."
+  },
+  {
+   "n": 7,
+   "section": "B",
+   "tier": 1,
+   "q": "A payment `POST` is answered with a 302 to a new endpoint. What is the risk?",
+   "options": [
+    "The browser follows it as a `GET`, so the payload never reaches the endpoint",
+    "The browser refuses to follow it at all, because a `POST` cannot be redirected",
+    "The redirect is cached forever, so later payments skip the original endpoint",
+    "The `Location` header is stripped in transit, leaving the client with no target"
+   ],
+   "answer": "a",
+   "explain": "This is exactly the 302-vs-307 trap: the method is downgraded and the body is dropped. Use 307 or 308."
+  },
+  {
+   "n": 8,
+   "section": "C",
+   "tier": 1,
+   "q": "What is the difference between `no-cache` and `no-store`?",
+   "options": [
+    "`no-cache` applies to shared proxies only; `no-store` also covers the browser",
+    "`no-cache` allows storing but requires revalidation; `no-store` forbids keeping it",
+    "`no-cache` expires the entry after one use; `no-store` expires it after an hour",
+    "`no-cache` is the HTTP/1.0 spelling; `no-store` is the HTTP/1.1 replacement"
+   ],
+   "answer": "b",
+   "explain": "The most common caching mistake: `no-cache` does not mean *don't cache*. `no-store` means that."
+  },
+  {
+   "n": 9,
+   "section": "C",
+   "tier": 1,
+   "q": "What does a **304 Not Modified** response contain?",
+   "options": [
+    "The full body again, plus a header confirming that nothing actually changed",
+    "Only the bytes of the resource that changed since the client last fetched it",
+    "An empty body and a `Location` header pointing at the current version",
+    "Headers only and no body — the client's cached copy is still valid"
+   ],
+   "answer": "d",
+   "explain": "That is the whole saving: a few hundred bytes of headers instead of resending the resource."
+  },
+  {
+   "n": 10,
+   "section": "C",
+   "tier": 1,
+   "q": "How does an `ETag` turn into a saved download?",
+   "options": [
+    "The client sends it as `If-None-Match`; an unchanged body gets a 304 with no body",
+    "The client sends it as `If-Match`; the server then streams only the changed range",
+    "The server compares it with a checksum and omits any part of the body that matches",
+    "The proxy stores it as a key and serves its copy without contacting the origin at all"
+   ],
+   "answer": "a",
+   "explain": "Conditional request in, bodyless 304 out. `If-Match` is the other direction — guarding a write."
+  },
+  {
+   "n": 11,
+   "section": "C",
+   "tier": 1,
+   "q": "Why is `ETag` a stronger validator than `Last-Modified`?",
+   "options": [
+    "Because it is generated from the body, so it survives a change of storage backend",
+    "Because it is a cryptographic hash and therefore cannot be forged by a proxy",
+    "Because `Last-Modified` tracks time at one-second resolution rather than content",
+    "Because `Last-Modified` is optional, and many servers simply decline to send it"
+   ],
+   "answer": "c",
+   "explain": "A timestamp can miss a change inside the same second, and can report a change when the bytes are identical."
+  },
+  {
+   "n": 12,
+   "section": "D",
+   "tier": 2,
+   "q": "A client is sending far too many requests. Which status says so?",
+   "options": [
+    "503 Service Unavailable, optionally with a `Retry-After` header attached",
+    "509 Bandwidth Limit Exceeded, which names the quota that was exhausted",
+    "403 Forbidden, since the client is doing something it is not permitted to",
+    "429 Too Many Requests, usually with `Retry-After` telling it how long to wait"
+   ],
+   "answer": "d",
+   "explain": "429 is rate limiting; 503 is the server being unable to serve anyone right now."
+  },
+  {
+   "n": 13,
+   "section": "D",
+   "tier": 2,
+   "q": "Your page changed but users still see the old version. Where do you look first?",
+   "options": [
+    "The application code, since a stale render is nearly always a template caching bug",
+    "The caching headers — freshness and validators — before suspecting the code",
+    "The database, since a replica lagging behind the primary serves old rows",
+    "The client's browser version, since older engines ignore cache directives"
+   ],
+   "answer": "b",
+   "explain": "`Cache-Control` freshness and the validators explain most *why won't it update* reports."
+  }
+ ],
+ "notes": {
+  "inversions": [],
+  "authoring": "Demo quiz for the example course — 13 questions across 4 sections."
+ }
+}

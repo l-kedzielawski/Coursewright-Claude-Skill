@@ -1,0 +1,12 @@
+{
+ "id": "ch1", "chapter": "1", "title": "Chapter 1 — The Request/Response Cycle",
+ "questions": [
+  {"q": "Write out, from memory, the first line of an HTTP GET request for /index.html.", "a": "`GET /index.html HTTP/1.1` — method, request target, protocol version.", "concept": "request line"},
+  {"q": "What separates the headers from the body in a raw request?", "a": "A blank line.", "concept": "message framing"},
+  {"q": "HTTP is called stateless. What does the server forget, and what has to make up for it?", "a": "It forgets everything between requests, so the client re-sends its identity every time — usually a cookie or a bearer token.", "concept": "statelessness"},
+  {"q": "Name one header a browser sends on every request and say why it has to.", "a": "`Host` — one IP can serve many sites, so the server must be told which one you meant.", "concept": "Host header"},
+  {"q": "What would it mean for an HTTP method to be 'safe'? Is that enforced?", "a": "Safe means read-only by intent. It is not enforced — a GET that deletes is legal HTTP.", "concept": "safe methods"},
+  {"q": "Why does a browser warn you before re-submitting a form?", "a": "Because POST is not idempotent — doing it twice may create two records.", "concept": "idempotence"},
+  {"q": "Guess: what is the difference between PUT and POST?", "a": "PUT replaces a resource at a target the client chose; POST submits to a resource that decides what to do, often creating a new one.", "concept": "PUT vs POST"}
+ ]
+}

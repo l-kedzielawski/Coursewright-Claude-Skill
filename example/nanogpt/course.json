@@ -1,0 +1,395 @@
+{
+ "course": "nanogpt",
+ "title": "Let's reproduce GPT-2 (124M) — Andrej Karpathy",
+ "source": "https://www.youtube.com/watch?v=l8pRSuU81PU",
+ "cheatsheet": "CHEATSHEET.md",
+ "unitName": "Part",
+ "created": "2026-08-28",
+ "goals": "train, speed up and evaluate a transformer myself — read a training script and know which knob to turn and why",
+ "sourceNotes": "A single four-hour video, split into four parts along the author's own section breaks (the video's chapter markers). Transcript pulled with yt-dlp, cleaned, then read in four passes — one per part. Nothing here is a transcript excerpt; the cheatsheet is written from the material.",
+ "chapters": [
+  {
+   "id": "1",
+   "title": "Building the model and the first training loop",
+   "status": "quizzed",
+   "quiz": "part1",
+   "prequiz": {
+    "date": "2026-08-28",
+    "hits": 3,
+    "asked": 8
+   },
+   "lab": {
+    "title": "Predict the loss, then earn it",
+    "goal": "Assert the derived initial loss before training, overfit one batch, then measure exactly what weight tying saves.",
+    "check": "Initial loss within ~0.2 of -ln(1/50257), single-batch loss under 0.5, and the parameter delta from tying.",
+    "status": "done"
+   }
+  },
+  {
+   "id": "2",
+   "title": "Making it fast: precision, compile, kernels",
+   "status": "quizzed",
+   "quiz": "part2",
+   "prequiz": {
+    "date": "2026-08-29",
+    "hits": 2,
+    "asked": 7
+   },
+   "lab": {
+    "title": "Earn every millisecond",
+    "goal": "Build a speed ledger — FP32, TF32, bf16, compile — with the loss beside each timing, then price one deliberately ugly tensor size.",
+    "check": "A five-row ms/step table with losses, plus a measured cost for the ugly size.",
+    "status": "done"
+   }
+  },
+  {
+   "id": "3",
+   "title": "Hyperparameters, gradient accumulation, and eight GPUs",
+   "status": "ingested",
+   "quiz": "part3",
+   "prequiz": {
+    "date": "2026-08-30",
+    "hits": 4,
+    "asked": 8
+   },
+   "lab": {
+    "title": "Prove the accumulation bug",
+    "goal": "Reproduce the mean-vs-sum gradient bug on a 16-input linear layer, then fix it with one division.",
+    "check": "Two disagreeing gradient tensors, then the same two agreeing — and the factor they were off by.",
+    "status": "pending"
+   }
+  },
+  {
+   "id": "4",
+   "title": "Data, evaluation, and the overnight run",
+   "status": "ingested",
+   "quiz": "part4",
+   "lab": {
+    "title": "Score a benchmark the way a base model can answer it",
+    "goal": "Evaluate GPT-2 124M on 200 HellaSwag examples with masked average-loss scoring, then measure two wrong scoring rules.",
+    "check": "Three accuracies on the same examples, with chance and the 29.55 % reference marked, and the ranking explained.",
+    "status": "pending"
+   }
+  }
+ ],
+ "quizzes": [
+  {
+   "id": "part1",
+   "file": "quizzes/part1.json",
+   "status": "taken",
+   "questions": 21,
+   "best": {
+    "raw": "17/21",
+    "weighted": "82.1%"
+   }
+  },
+  {
+   "id": "part2",
+   "file": "quizzes/part2.json",
+   "status": "taken",
+   "questions": 21,
+   "best": {
+    "raw": "16/21",
+    "weighted": "78.0%"
+   }
+  },
+  {
+   "id": "part3",
+   "file": "quizzes/part3.json",
+   "status": "ready",
+   "questions": 27
+  },
+  {
+   "id": "part4",
+   "file": "quizzes/part4.json",
+   "status": "ready",
+   "questions": 27
+  }
+ ],
+ "results": [
+  {
+   "quiz": "part1",
+   "date": "2026-08-29",
+   "attempt": 1,
+   "answers": {
+    "1": "a",
+    "2": "c",
+    "3": "c",
+    "4": "d",
+    "5": "a",
+    "6": "c",
+    "7": "b",
+    "8": "d",
+    "9": "a",
+    "10": "c",
+    "11": "b",
+    "12": "d",
+    "13": "a",
+    "14": "c",
+    "15": "b",
+    "16": "a",
+    "17": "b",
+    "18": "c",
+    "19": "c",
+    "20": "d",
+    "21": [
+     0,
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   "flags": {
+    "9": "guess",
+    "15": "guess"
+   },
+   "notes": {
+    "16": "I said N = n_layer. Forgot each block writes to the stream twice.",
+    "3": "Guessed the sharding option — I know the real reason is device placement, I just misread the question."
+   },
+   "confidence": {},
+   "explainBack": {},
+   "partial": null,
+   "score": {
+    "raw": [
+     17,
+     21
+    ],
+    "weightedPct": 82.1,
+    "sections": {
+     "A": [
+      2,
+      3
+     ],
+     "B": [
+      5,
+      5
+     ],
+     "C": [
+      5,
+      5
+     ],
+     "D": [
+      2,
+      4
+     ],
+     "E": [
+      2,
+      3
+     ],
+     "Z": [
+      1,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "quiz": "part2",
+   "date": "2026-08-30",
+   "attempt": 1,
+   "answers": {
+    "1": "a",
+    "2": "b",
+    "3": "c",
+    "4": "d",
+    "5": "b",
+    "6": "d",
+    "7": "b",
+    "8": "d",
+    "9": "a",
+    "10": "c",
+    "11": "b",
+    "12": "d",
+    "13": "b",
+    "14": "c",
+    "15": "d",
+    "16": "b",
+    "17": "c",
+    "18": "a",
+    "19": "b",
+    "20": "a",
+    "21": [
+     0,
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   "flags": {
+    "14": "guess",
+    "18": "self-corrected"
+   },
+   "notes": {
+    "6": "Knew it was still memory-bound and picked the Python-overhead option anyway. Careless.",
+    "11": "I had HBM and on-chip memory the wrong way round on size.",
+    "16": "No idea the online softmax predated FlashAttention by four years."
+   },
+   "confidence": {},
+   "explainBack": {},
+   "partial": null,
+   "score": {
+    "raw": [
+     16,
+     21
+    ],
+    "weightedPct": 78.0,
+    "sections": {
+     "A": [
+      4,
+      4
+     ],
+     "B": [
+      2,
+      4
+     ],
+     "C": [
+      3,
+      4
+     ],
+     "D": [
+      3,
+      4
+     ],
+     "E": [
+      3,
+      3
+     ],
+     "F": [
+      0,
+      1
+     ],
+     "Z": [
+      1,
+      1
+     ]
+    }
+   }
+  }
+ ],
+ "mastery": {
+  "model-configuration": "yellow",
+  "vocabulary-composition": "yellow",
+  "device-placement": "red",
+  "prenorm-and-clean-residual-stream": "yellow",
+  "attention-as-reduce-mlp-as-map": "yellow",
+  "gelu-mechanism": "yellow",
+  "loss-derivation-and-batching": "yellow",
+  "training-loop-hygiene": "yellow",
+  "weight-tying": "yellow",
+  "init-and-residual-scaling": "red",
+  "provenance-gpt2-vs-gpt3": "yellow",
+  "memory-bound-reasoning": "red",
+  "precision-formats": "red",
+  "autocast-and-mixed-precision": "yellow",
+  "compile-and-kernel-fusion": "yellow",
+  "memory-hierarchy": "red",
+  "flashattention": "yellow",
+  "nice-numbers-and-benchmarking": "yellow",
+  "hardware-datasheet-trivia": "red"
+ },
+ "schedule": [
+  {
+   "date": "2026-08-28",
+   "task": "Prequiz Part 1 cold, then watch section 1",
+   "status": "done"
+  },
+  {
+   "date": "2026-08-29",
+   "task": "Take the **Part 1 quiz** (21 Q), closed book",
+   "status": "done"
+  },
+  {
+   "date": "2026-08-29",
+   "task": "Lab 1 — assert the initial loss, then overfit one batch",
+   "status": "done"
+  },
+  {
+   "date": "2026-08-30",
+   "task": "Take the **Part 2 quiz** (21 Q), closed book",
+   "status": "done"
+  },
+  {
+   "date": "2026-08-30",
+   "task": "Lab 2 — the speed ledger, FP32 → compile",
+   "status": "done"
+  },
+  {
+   "date": "2026-08-31",
+   "task": "Drill the red cluster: precision formats and the memory hierarchy",
+   "status": "pending"
+  },
+  {
+   "date": "2026-09-01",
+   "task": "Take the **Part 3 quiz** (27 Q) within 48 h of watching",
+   "status": "pending"
+  },
+  {
+   "date": "2026-09-01",
+   "task": "Re-test the Part 1 reds: `1/sqrt(2·n_layer)` residual init and device placement",
+   "status": "pending"
+  },
+  {
+   "date": "2026-09-02",
+   "task": "Lab 3 — prove the gradient-accumulation bug on 16 numbers",
+   "status": "pending"
+  },
+  {
+   "date": "2026-09-03",
+   "task": "Retake **Part 2** (same file) — precision formats and memory hierarchy must come clean",
+   "status": "pending"
+  },
+  {
+   "date": "2026-09-04",
+   "task": "Take the **Part 4 quiz** (27 Q), then teach-back on HellaSwag scoring",
+   "status": "pending"
+  }
+ ],
+ "log": [
+  {
+   "date": "2026-08-28",
+   "event": "Course created from the video transcript. Part 1 prequiz taken cold: 3/8."
+  },
+  {
+   "date": "2026-08-29",
+   "event": "Part 1 ingested; quiz, prequiz, write-it-out set and lab built. Quiz taken."
+  },
+  {
+   "date": "2026-08-30",
+   "event": "Part 2 ingested and quizzed. Precision formats came out clearly weakest."
+  },
+  {
+   "date": "2026-08-31",
+   "event": "Parts 3 and 4 ingested. Both quizzes ready but not taken, so their questions stay locked in Today."
+  },
+  {
+   "date": "2026-08-31",
+   "event": "Graded both attempts (82.1% and 78.0% tier-weighted). Red clusters: residual init scaling, device placement, precision formats, memory hierarchy. Drills scheduled; nothing green yet — a single clean pass caps at yellow."
+  }
+ ],
+ "learn": [
+  {
+   "id": "part1",
+   "file": "learn/part1.json"
+  },
+  {
+   "id": "part2",
+   "file": "learn/part2.json"
+  },
+  {
+   "id": "part3",
+   "file": "learn/part3.json"
+  },
+  {
+   "id": "part4",
+   "file": "learn/part4.json"
+  }
+ ],
+ "ritual": {
+  "cue": "after the morning coffee, at the desk, before I open Slack",
+  "place": "desk",
+  "minutes": 20
+ }
+}

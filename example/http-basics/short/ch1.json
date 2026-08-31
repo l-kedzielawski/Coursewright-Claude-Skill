@@ -1,0 +1,29 @@
+{
+ "id": "ch1", "chapter": "1", "title": "Chapter 1 — write it out",
+ "questions": [
+  {"n": 1, "tier": 1, "concept": "request anatomy",
+   "q": "Write out a complete, valid HTTP/1.1 POST request to `/login` sending a small JSON body. Include every line the server needs.",
+   "rubric": ["Request line: `POST /login HTTP/1.1`", "A `Host:` header — mandatory in HTTP/1.1", "`Content-Type: application/json`", "`Content-Length` matching the body, or chunked framing", "A blank line before the body"],
+   "explain": "Request line, mandatory Host, content type and length, blank line, body. Missing the blank line or Content-Length is the usual error."},
+  {"n": 2, "tier": 1, "concept": "statelessness",
+   "q": "Explain in your own words why statelessness forces cookies to exist.",
+   "rubric": ["The server keeps no memory between requests", "So a logged-in user cannot be remembered server-side by the connection", "The client must re-present its identity on every request", "A cookie is the browser storing that identity and resending it automatically"],
+   "explain": "Statelessness is about memory between requests. Since the server forgets, the client has to keep reminding it."},
+  {"n": 3, "tier": 1, "concept": "safe vs idempotent",
+   "q": "Define *safe* and *idempotent* and give one method that is idempotent but not safe.",
+   "rubric": ["Safe = intended to read only, no state change", "Idempotent = repeating it has the same effect as doing it once", "The two are independent properties", "`DELETE` (or `PUT`) is idempotent but not safe"],
+   "explain": "DELETE changes state, so it is not safe, but deleting twice leaves the same result, so it is idempotent."},
+  {"n": 4, "tier": 1, "concept": "cookie flags",
+   "q": "You are setting a session cookie. Name the three flags you would add and what each one stops.",
+   "rubric": ["`HttpOnly` — JavaScript cannot read it, so XSS cannot steal it", "`Secure` — never sent over plain HTTP", "`SameSite` — limits sending on cross-site requests (CSRF)", "Bonus: a short expiry or session-only lifetime"],
+   "explain": "HttpOnly, Secure, SameSite. Each closes a different theft route: script access, network sniffing, cross-site forgery."},
+  {"n": 5, "tier": 1, "concept": "method choice",
+   "q": "An endpoint archives an order. Argue for the method you would give it, and against one you would not.",
+   "rubric": ["Rejects `GET` because the action is not safe and crawlers follow links", "Picks `POST` (an action on a collection) or `PUT`/`PATCH` on the order's own state", "Mentions idempotence: repeating an archive should not create a second effect", "Notes that HTTP cannot enforce any of this — the choice is a contract with clients"],
+   "explain": "The defensible answers are POST /orders/7/archive or PUT /orders/7 with a state field. The indefensible one is GET."},
+  {"n": 6, "tier": 2, "concept": "message framing",
+   "q": "Two ways exist to tell a receiver how long a body is. Name both and say when the second is needed.",
+   "rubric": ["`Content-Length` in bytes, known up front", "`Transfer-Encoding: chunked`, each piece declaring its own size", "Chunked is for bodies whose length isn't known when the headers are sent", "e.g. a streamed or generated response"],
+   "explain": "Content-Length needs the total in advance; chunked framing does not, which is what makes streaming possible."}
+ ]
+}

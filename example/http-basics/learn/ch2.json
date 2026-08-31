@@ -1,0 +1,256 @@
+{
+ "id": "ch2",
+ "title": "Chapter 2 — Status Codes, Redirects and Caching",
+ "tldr": "A response's first digit assigns blame: **2xx** worked, **3xx** go elsewhere, **4xx** the client was wrong, **5xx** the server broke. Redirects differ in whether they are permanent and whether the method survives. Caching is the other half of the chapter: `Cache-Control` sets the rules, `ETag` and `Last-Modified` let a client ask \"still fresh?\" and get a bodyless **304** if so. Most \"why won't this page update\" bugs are a caching header, not a code bug.",
+ "sections": [
+  {
+   "name": "Reading a status code",
+   "cards": [
+    {
+     "term": "First-digit rule",
+     "lines": [
+      "**First-digit rule** — the class tells you where the problem is before you know the code.",
+      "- **How:** 1xx informational · 2xx success · 3xx redirection · 4xx client error · 5xx server error.",
+      "- **Why:** it lets a client handle a code it has never seen. An unknown `499` is still known to be the client's fault."
+     ]
+    },
+    {
+     "term": "The codes worth memorising:",
+     "lines": [
+      "**The codes worth memorising:**",
+      "- **200 OK** — success, body included. **201 Created** — a new resource exists, its URL is in `Location`. **204 No Content** — success with deliberately no body.",
+      "- **301 Moved Permanently** / **308 Permanent Redirect** — the resource has a new home; update your links.",
+      "- **302 Found** / **307 Temporary Redirect** — go there this time only.",
+      "- **304 Not Modified** — your cached copy is still good; no body follows.",
+      "- **400 Bad Request** — malformed. **401 Unauthorized** — you have not authenticated. **403 Forbidden** — you have, and you still may not. **404 Not Found**. **429 Too Many Requests** — slow down.",
+      "- **500 Internal Server Error** — the server threw. **503 Service Unavailable** — temporarily down or overloaded.",
+      "- **Gotcha:** **401 vs 403** is the classic mix-up. 401 means *who are you?* and comes with a `WWW-Authenticate` challenge; 403 means *I know who you are and the answer is no*."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Redirects: permanence and method preservation",
+   "cards": [
+    {
+     "term": "301/302 vs 307/308",
+     "lines": [
+      "**301/302 vs 307/308** — the older pair is widely mishandled; the newer pair is explicit.",
+      "- **How:** in practice, browsers turn a `POST` into a `GET` when following 301 and 302. **307 and 308 preserve the original method and body.**",
+      "- **Why:** if a payment `POST` is silently downgraded to a `GET`, the request arrives without its body. Use 307/308 when the method must survive.",
+      "- **vs.** permanence is the other axis: 301 and 308 are permanent (cacheable, links should be updated), 302 and 307 are temporary."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Caching and conditional requests",
+   "cards": [
+    {
+     "term": "Cache-Control",
+     "lines": [
+      "**Cache-Control** — the header that sets the caching rules.",
+      "- **How:** `max-age=3600` (fresh for an hour) · `no-cache` (may store, must revalidate before use) · `no-store` (never write it down) · `private` (browser only, not shared proxies).",
+      "- **Gotcha:** `no-cache` does *not* mean \"don't cache\". `no-store` means that. Conflating the two is the single most common caching mistake."
+     ]
+    },
+    {
+     "term": "ETag",
+     "lines": [
+      "**ETag** — an opaque version tag for a response body.",
+      "- **How:** server sends `ETag: \"v9\"`; the client's next request carries `If-None-Match: \"v9\"`; if it still matches, the server answers **304 Not Modified** with no body.",
+      "- **Why:** it turns a repeat fetch into a few hundred bytes instead of a full download.",
+      "- **vs.** `Last-Modified` + `If-Modified-Since` does the same job with a timestamp, which is weaker — it has one-second resolution and can't tell a rewrite that produced identical bytes from a real change."
+     ]
+    },
+    {
+     "term": "Conditional request",
+     "lines": [
+      "**Conditional request** — a request that asks the server to answer only if something changed.",
+      "- **e.g.** `If-None-Match` for cache revalidation; `If-Match` on a `PUT` to prevent a lost update when two clients edit at once."
+     ]
+    }
+   ]
+  }
+ ],
+ "hooks": [
+  {
+   "q": "What does the first digit of a status code tell you?",
+   "a": "The class: 1xx informational, 2xx success, 3xx redirection, 4xx client error, 5xx server error — so an unknown code can still be handled."
+  },
+  {
+   "q": "What is the difference between 401 and 403?",
+   "a": "401 means you have not authenticated and comes with a `WWW-Authenticate` challenge; 403 means you are authenticated and still not permitted."
+  },
+  {
+   "q": "When should a server return 204 rather than 200?",
+   "a": "When the request succeeded and there is deliberately no body to send — a successful `DELETE`, for example."
+  },
+  {
+   "q": "What must accompany a 201 Created?",
+   "a": "A `Location` header giving the URL of the newly created resource."
+  },
+  {
+   "q": "Why does 307 exist when 302 already did?",
+   "a": "Because browsers in practice turn a `POST` into a `GET` when following 302; 307 preserves the original method and body."
+  },
+  {
+   "q": "Which redirects are permanent?",
+   "a": "301 and 308. 302 and 307 are temporary."
+  },
+  {
+   "q": "What does a 304 response contain?",
+   "a": "Headers only, no body — it tells the client its cached copy is still valid."
+  },
+  {
+   "q": "What is the difference between `no-cache` and `no-store`?",
+   "a": "`no-cache` allows storing but requires revalidation before each use; `no-store` forbids keeping the response at all."
+  },
+  {
+   "q": "What does `Cache-Control: private` mean?",
+   "a": "Only the end user's own browser may cache it; shared caches and proxies may not."
+  },
+  {
+   "q": "How does an ETag save bandwidth?",
+   "a": "The client re-sends the tag as `If-None-Match`; if the body has not changed, the server replies 304 with no body instead of resending it."
+  },
+  {
+   "q": "Why is `ETag` a better validator than `Last-Modified`?",
+   "a": "`Last-Modified` has one-second resolution and tracks time rather than content, so it can miss a fast change and can report a change when the bytes are identical."
+  },
+  {
+   "q": "What problem does `If-Match` on a `PUT` solve?",
+   "a": "The lost update — the write is rejected if someone else changed the resource since you read it."
+  },
+  {
+   "q": "You changed a page and users still see the old one. Where do you look first?",
+   "a": "The caching headers — `Cache-Control` freshness and the validators — before suspecting the application code."
+  }
+ ],
+ "vocab": [
+  {
+   "term": "first-digit rule",
+   "def": "1xx info, 2xx success, 3xx redirect, 4xx client error, 5xx server error",
+   "card": [
+    0,
+    0
+   ]
+  },
+  {
+   "term": "200 OK",
+   "def": "success with a body"
+  },
+  {
+   "term": "201 Created",
+   "def": "new resource, URL in `Location`"
+  },
+  {
+   "term": "204 No Content",
+   "def": "success, no body by design"
+  },
+  {
+   "term": "301",
+   "def": "permanent redirect, method not preserved in practice",
+   "card": [
+    1,
+    0
+   ]
+  },
+  {
+   "term": "302",
+   "def": "temporary redirect, method not preserved in practice",
+   "card": [
+    1,
+    0
+   ]
+  },
+  {
+   "term": "304 Not Modified",
+   "def": "cached copy still valid, no body"
+  },
+  {
+   "term": "307",
+   "def": "temporary redirect preserving method and body",
+   "card": [
+    1,
+    0
+   ]
+  },
+  {
+   "term": "308",
+   "def": "permanent redirect preserving method and body",
+   "card": [
+    1,
+    0
+   ]
+  },
+  {
+   "term": "400 Bad Request",
+   "def": "malformed request"
+  },
+  {
+   "term": "401 Unauthorized",
+   "def": "not authenticated, comes with `WWW-Authenticate`"
+  },
+  {
+   "term": "403 Forbidden",
+   "def": "authenticated but not permitted"
+  },
+  {
+   "term": "429 Too Many Requests",
+   "def": "rate limited"
+  },
+  {
+   "term": "500 Internal Server Error",
+   "def": "the server threw"
+  },
+  {
+   "term": "503 Service Unavailable",
+   "def": "temporarily down"
+  },
+  {
+   "term": "Cache-Control",
+   "def": "the header carrying caching rules",
+   "card": [
+    2,
+    0
+   ]
+  },
+  {
+   "term": "max-age",
+   "def": "seconds a response stays fresh"
+  },
+  {
+   "term": "no-cache",
+   "def": "store but revalidate before use"
+  },
+  {
+   "term": "no-store",
+   "def": "never persist the response"
+  },
+  {
+   "term": "ETag",
+   "def": "opaque version tag for a body",
+   "card": [
+    2,
+    1
+   ]
+  },
+  {
+   "term": "If-None-Match",
+   "def": "conditional request header carrying an ETag"
+  },
+  {
+   "term": "Last-Modified",
+   "def": "timestamp-based validator"
+  },
+  {
+   "term": "conditional request",
+   "def": "one answered only if the precondition holds",
+   "card": [
+    2,
+    2
+   ]
+  }
+ ]
+}

@@ -1,0 +1,12 @@
+{
+ "id": "ch2", "chapter": "2", "title": "Chapter 2 — Status Codes, Redirects and Caching",
+ "questions": [
+  {"q": "What do the five status-code classes mean, by first digit?", "a": "1xx informational, 2xx success, 3xx redirection, 4xx client error, 5xx server error.", "concept": "first-digit rule"},
+  {"q": "You get a 401 and a 403 from the same API. What is the difference?", "a": "401 = not authenticated, and it comes with a `WWW-Authenticate` challenge. 403 = authenticated but not permitted.", "concept": "401 vs 403"},
+  {"q": "A request creates something. Which code, and which header must come with it?", "a": "201 Created, with a `Location` header giving the new resource's URL.", "concept": "201 Created"},
+  {"q": "Guess: why are there four different redirect codes?", "a": "Two axes — permanent (301, 308) vs temporary (302, 307), and whether the method survives (307 and 308 preserve it; 301 and 302 in practice do not).", "concept": "redirect codes"},
+  {"q": "What does `Cache-Control: no-cache` actually forbid?", "a": "Nothing about storing — it allows caching but requires revalidation before use. `no-store` is the one that forbids keeping it.", "concept": "no-cache vs no-store"},
+  {"q": "A 304 response arrives. What is in it?", "a": "Headers only, no body — the cached copy is still valid.", "concept": "304 Not Modified"},
+  {"q": "How could a client avoid re-downloading a file it already has, without guessing?", "a": "Send the stored `ETag` back as `If-None-Match` and let the server answer 304 if nothing changed.", "concept": "conditional requests"}
+ ]
+}

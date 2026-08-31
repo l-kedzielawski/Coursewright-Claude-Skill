@@ -1,0 +1,43 @@
+{
+ "course": "nanogpt",
+ "quiz": "part2",
+ "date": "2026-08-30",
+ "answers": {
+  "1": "a",
+  "2": "b",
+  "3": "c",
+  "4": "d",
+  "5": "b",
+  "6": "d",
+  "7": "b",
+  "8": "d",
+  "9": "a",
+  "10": "c",
+  "11": "b",
+  "12": "d",
+  "13": "b",
+  "14": "c",
+  "15": "d",
+  "16": "b",
+  "17": "c",
+  "18": "a",
+  "19": "b",
+  "20": "a",
+  "21": [
+   0,
+   1,
+   2,
+   3,
+   4
+  ]
+ },
+ "flags": {
+  "14": "guess",
+  "18": "self-corrected"
+ },
+ "notes": {
+  "6": "Knew it was still memory-bound and picked the Python-overhead option anyway. Careless.",
+  "11": "I had HBM and on-chip memory the wrong way round on size.",
+  "16": "No idea the online softmax predated FlashAttention by four years."
+ }
+}

@@ -1,0 +1,13 @@
+{
+ "id": "part4", "chapter": "4", "title": "Part 4 — Data, evaluation, and the overnight run",
+ "questions": [
+  {"q": "GPT-2's dataset was never released. Guess how it was collected.", "a": "WebText — outbound links from Reddit with at least 3 karma, 45 M links, ~40 GB of text. Reddit karma as a cheap human quality filter.", "concept": "WebText"},
+  {"q": "Why does nobody train on raw Common Crawl?", "a": "It's a random slice of the web — mostly ad spam, stray tables, numbers and stock tickers. The good material has to be filtered out of it.", "concept": "data filtering"},
+  {"q": "You are about to pre-tokenize 10 billion tokens. Name two decisions you have to make about how to store them.", "a": "The dtype (`uint16` fits ids up to 65,535 and halves the bytes) and the layout (100 shards of 100 M tokens, one held back for validation).", "concept": "pre-tokenization"},
+  {"q": "Your training set is effectively infinite, so overfitting is unlikely. Why keep a validation split anyway?", "a": "To compare against a published checkpoint on the same split — and because memorization becomes real the moment you train more than one epoch.", "concept": "why validate"},
+  {"q": "Validation loss on your own data can't tell you whether you matched GPT-2. Why not, and what would?", "a": "It's your distribution, so the comparison is off-distribution and flatters you. You need a held-out standard benchmark — here HellaSwag.", "concept": "fair comparison"},
+  {"q": "How would you ask a 124M base model a four-way multiple-choice question?", "a": "Not by label — small models don't grasp A/B/C/D. Score each ending as a completion and pick the one with the lowest average loss.", "concept": "token-completion scoring"},
+  {"q": "Suppose you beat GPT-2's benchmark score using 10× fewer tokens. Give two reasons that might not be as good as it sounds.", "a": "Your data may be narrower (English-only, little math or code), and the five-year-old benchmark may be contaminated into your training data.", "concept": "reading a result honestly"},
+  {"q": "The loss curve has a clean ripple that repeats once per epoch. What would you suspect first?", "a": "The data isn't shuffled — the loader walks documents in the same fixed order every epoch, so the model re-sees the same ordering.", "concept": "unshuffled data"}
+ ]
+}

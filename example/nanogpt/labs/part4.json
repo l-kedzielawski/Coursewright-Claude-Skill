@@ -1,0 +1,13 @@
+{
+ "chapter": "4", "title": "Score a benchmark the way a base model can answer it",
+ "goal": "Evaluate a released GPT-2 124M on 200 HellaSwag examples using token-completion scoring, and reproduce a number near the reference 29.55 %. Then measure how much easier the task gets when scoring is done wrong: pick the ending by *total* loss instead of average, and by first-token logit alone.",
+ "check": "Three accuracies on the same 200 examples — masked average loss, total loss, and first-token — with chance (25 %) and the reference (29.55 %) marked. Explain the ranking you get.",
+ "hints": [
+  "Worked: for one example, build 4 rows of `context_tokens + ending_tokens`, pad to the longest, and build a mask that is 1 on the ending tokens and 0 elsewhere. Shift logits and labels by one, take per-token cross entropy with `reduction='none'`, multiply by the mask, then divide by the mask's sum.",
+  "Faded: the prediction is `argmin` over the four averages. Compare against the example's label and count. 200 examples is enough to land in the right neighbourhood and not enough to split hairs — say so when you report the number.",
+  "Solo: total-loss scoring should reward short endings. Predict the direction of the bias before measuring, then explain why the mask is doing more work than it looks like it is.",
+  "No GPU? Run it on CPU with 50 examples. The number will be noisy; report the noise rather than hiding it."
+ ],
+ "estimatedMinutes": 60,
+ "status": "pending"
+}

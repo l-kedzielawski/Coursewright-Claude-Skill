@@ -1,0 +1,13 @@
+{
+ "id": "part1", "chapter": "1", "title": "Part 1 — Building the model and the first training loop",
+ "questions": [
+  {"q": "Guess the four shape numbers of GPT-2 124M: layers, heads, embedding width, context length.", "a": "12 layers, 12 heads, 768 channels, 1024 context. Vocabulary is 50257.", "concept": "model configuration"},
+  {"q": "GPT-2's vocabulary is 50257 — an odd number. Where do you think it comes from?", "a": "50,000 BPE merges + 256 raw byte tokens + one `<|endoftext|>` token.", "concept": "vocabulary composition"},
+  {"q": "A transformer block has attention and an MLP. Which one lets tokens see each other, and which one doesn't?", "a": "Attention is the only cross-token operation (the reduce); the MLP runs per token (the map).", "concept": "map-reduce structure"},
+  {"q": "You initialize a language model at random. What loss should the first batch print, and why can you predict it?", "a": "About 10.82 — the negative log likelihood of a uniform guess over 50257 tokens, `-ln(1/50257)`.", "concept": "expected initial loss"},
+  {"q": "Name the one test you would run before trusting a brand-new training loop.", "a": "Overfit a single batch — if the loss won't crush toward zero on one batch, nothing else is worth debugging.", "concept": "smoke testing a loop"},
+  {"q": "Why must a training step start with `zero_grad()`?", "a": "Because `backward()` accumulates into `.grad` with `+=`, so last step's gradients would still be sitting there.", "concept": "gradient accumulation semantics"},
+  {"q": "The input embedding table and the output classifier are both vocab × width. Any reason they might be the same tensor?", "a": "Weight tying — similar tokens should be near each other at the input *and* get similar probabilities at the output. It saves ~40 M of 124 M parameters.", "concept": "weight tying"},
+  {"q": "Adding to a residual stream over and over does something to the numbers in it. What, and what would you do about it?", "a": "Its variance grows with depth — 100 unit-variance additions give std 10. GPT-2 scales residual-layer init by `1/sqrt(2 · n_layer)`.", "concept": "residual init scaling"}
+ ]
+}

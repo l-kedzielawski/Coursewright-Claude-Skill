@@ -1,0 +1,12 @@
+{
+ "id": "part2", "chapter": "2", "title": "Part 2 — Making it fast: precision, compile, kernels",
+ "questions": [
+  {"q": "Your training step takes 1000 ms and the GPU is 'busy'. Guess where the time actually goes.", "a": "Mostly waiting on memory. Training is usually memory-bandwidth-bound — the tensor cores idle because data can't be fed fast enough.", "concept": "memory-bound training"},
+  {"q": "What dtype are your parameters and activations in PyTorch if you never say otherwise, and is that a good idea?", "a": "float32 everywhere — far more precision than deep-learning training needs, and it costs you both arithmetic and bandwidth.", "concept": "default precision"},
+  {"q": "bfloat16 and float16 are both 16-bit. Guess what the difference is and which one needs extra machinery.", "a": "bf16 keeps FP32's exponent range and truncates the mantissa; fp16 shrinks the range, which is why fp16 needs gradient scalers.", "concept": "bf16 vs fp16"},
+  {"q": "`torch.compile` is one line and roughly halves the step time. What could it possibly be doing?", "a": "Removing the Python interpreter from the forward pass, and fusing kernels so chained operations make one memory round trip instead of many.", "concept": "what a compiler buys"},
+  {"q": "An algorithm does *more* arithmetic than the one it replaces and runs faster. How?", "a": "It moves less data. FlashAttention never materializes the T × T attention matrix in HBM — FLOPs are not runtime.", "concept": "FLOPs are not runtime"},
+  {"q": "Would changing a tensor dimension from 50257 to 50304 make your model faster or slower? Commit to an answer.", "a": "Faster, despite the extra FLOPs — CUDA kernels work in power-of-two block tiles, and an ugly size triggers inefficient boundary kernels.", "concept": "nice numbers"},
+  {"q": "You wrap a training step in `time.time()` calls on a GPU. What's wrong with the number you get?", "a": "The CPU only queues work for the GPU, so you time enqueueing. You need `torch.cuda.synchronize()` first.", "concept": "timing GPU code"}
+ ]
+}

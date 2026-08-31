@@ -1,0 +1,12 @@
+{
+ "chapter": "2", "title": "Make a 304 happen",
+ "goal": "Serve one file over HTTP, fetch it twice, and get the second fetch to return 304 Not Modified. Then change the file and confirm the next fetch returns 200 with a new validator.",
+ "check": "You can show three responses in order — 200, then 304 with no body, then 200 again after the edit — and point at the header that caused each one.",
+ "hints": [
+  "Worked: `python3 -m http.server 8000` already sends `Last-Modified` and honours `If-Modified-Since`. Fetch with `curl -i localhost:8000/f.txt`, copy the `Last-Modified` value, then `curl -i -H 'If-Modified-Since: <that value>' localhost:8000/f.txt`.",
+  "Faded: get the same result using an `ETag` instead of a timestamp. You will need a server that sends one — try `npx http-server` or add the header yourself in a tiny handler.",
+  "Nudge: the client has to send something back. What did the first response give it to send?"
+ ],
+ "estimatedMinutes": 25,
+ "status": "pending"
+}

@@ -1,0 +1,12 @@
+{
+ "chapter": "1", "title": "Predict the loss, then earn it",
+ "goal": "Write ~40 lines that build a tiny GPT block stack, run one batch of real tokens through it, and assert the initial loss equals `-ln(1/vocab)` before training. Then loop on that single batch until the loss is under 0.5. Finally break weight tying and report what changes in the parameter count.",
+ "check": "Three numbers you can explain: an initial loss within ~0.2 of the derived value, a final single-batch loss under 0.5, and the exact parameter difference tying makes.",
+ "hints": [
+  "Worked: use a small config (n_layer=2, n_head=2, n_embd=64) and the real GPT-2 vocab of 50257. `assert abs(loss.item() + math.log(1/50257)) < 0.3` right after the first forward — before any optimizer step exists.",
+  "Faded: the single-batch loop is `zero_grad()` → forward → `backward()` → `step()` on the *same* x, y every iteration, at lr 3e-4 with AdamW. If it plateaus above 1.0, your labels are probably not shifted by one.",
+  "Solo: count parameters with `sum(p.numel() for p in model.parameters())` with and without the `wte.weight = lm_head.weight` line. Predict the difference from vocab × n_embd before you print it."
+ ],
+ "estimatedMinutes": 45,
+ "status": "pending"
+}

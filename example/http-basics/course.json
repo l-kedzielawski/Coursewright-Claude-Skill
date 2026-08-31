@@ -1,0 +1,184 @@
+{
+ "course": "http-basics",
+ "title": "HTTP & Web Basics — demo course",
+ "source": "https://developer.mozilla.org/en-US/docs/Web/HTTP",
+ "cheatsheet": "CHEATSHEET.md",
+ "unitName": "Chapter",
+ "created": "2026-08-24",
+ "goals": "read a raw HTTP exchange and reason about what the server will do with it",
+ "chapters": [
+  {
+   "id": "1",
+   "title": "The Request/Response Cycle",
+   "status": "quizzed",
+   "quiz": "ch1",
+   "prequiz": {
+    "date": "2026-08-24",
+    "hits": 2,
+    "asked": 7
+   },
+   "lab": {
+    "title": "Speak HTTP by hand",
+    "goal": "Type a valid HTTP/1.1 request over a raw socket, then break it by dropping the Host header.",
+    "check": "A hand-typed 200, and a 400 you can explain from the missing header.",
+    "status": "done"
+   }
+  },
+  {
+   "id": "2",
+   "title": "Status Codes, Redirects and Caching",
+   "status": "ingested",
+   "quiz": "ch2",
+   "lab": {
+    "title": "Make a 304 happen",
+    "goal": "Serve one file, fetch it twice, and get the second fetch to answer 304.",
+    "check": "200, then a bodyless 304, then 200 again after an edit.",
+    "status": "pending"
+   }
+  }
+ ],
+ "quizzes": [
+  {
+   "id": "ch1",
+   "file": "quizzes/ch1.json",
+   "status": "taken",
+   "questions": 13,
+   "best": {
+    "raw": "12/13",
+    "weighted": "91.7%"
+   }
+  },
+  {
+   "id": "ch2",
+   "file": "quizzes/ch2.json",
+   "status": "ready",
+   "questions": 13
+  }
+ ],
+ "results": [
+  {
+   "quiz": "ch1",
+   "date": "2026-08-26",
+   "attempt": 1,
+   "answers": {
+    "1": "b",
+    "2": "a",
+    "3": "c",
+    "4": "d",
+    "5": "a",
+    "6": "b",
+    "7": "a",
+    "8": "b",
+    "9": "c",
+    "10": "c",
+    "11": "a",
+    "12": "d",
+    "13": [
+     0,
+     1,
+     2,
+     3
+    ]
+   },
+   "flags": {
+    "7": "guess"
+   },
+   "notes": {
+    "5": "Had to think about this one — I was picturing a JWT and it took a second to see that the difference is where the state lives."
+   },
+   "confidence": {},
+   "explainBack": {},
+   "partial": null,
+   "score": {
+    "raw": [
+     12,
+     13
+    ],
+    "weightedPct": 91.7,
+    "sections": {
+     "A": [
+      3,
+      3
+     ],
+     "B": [
+      2,
+      3
+     ],
+     "C": [
+      4,
+      4
+     ],
+     "D": [
+      2,
+      2
+     ],
+     "Z": [
+      1,
+      1
+     ]
+    }
+   }
+  }
+ ],
+ "mastery": {
+  "request-anatomy": "yellow",
+  "statelessness-and-sessions": "red",
+  "method-semantics": "yellow",
+  "message-framing": "yellow"
+ },
+ "schedule": [
+  {
+   "date": "2026-08-26",
+   "task": "Take the **Ch 1 quiz** (13 Q), closed book",
+   "status": "done"
+  },
+  {
+   "date": "2026-08-27",
+   "task": "Lab 1 — speak HTTP by hand over a raw socket",
+   "status": "done"
+  },
+  {
+   "date": "2026-08-31",
+   "task": "Prequiz Chapter 2, then read it",
+   "status": "pending"
+  },
+  {
+   "date": "2026-09-01",
+   "task": "Take the **Ch 2 quiz** (13 Q) within 48 h of reading",
+   "status": "pending"
+  }
+ ],
+ "log": [
+  {
+   "date": "2026-08-24",
+   "event": "Course created; Chapter 1 prequiz taken cold (2/7, as expected)."
+  },
+  {
+   "date": "2026-08-26",
+   "event": "Chapter 1 ingested; quiz, prequiz, short-answer set and lab built. Quiz taken: 12/13."
+  },
+  {
+   "date": "2026-08-27",
+   "event": "Lab 1 done — hand-typed request over a raw socket, then reproduced the 400 with no Host header."
+  },
+  {
+   "date": "2026-08-30",
+   "event": "Chapter 2 ingested. Its quiz is ready but not taken, so Chapter 2 questions stay locked in Today."
+  }
+ ],
+ "learn": [
+  {
+   "id": "ch1",
+   "file": "learn/ch1.json"
+  },
+  {
+   "id": "ch2",
+   "file": "learn/ch2.json"
+  }
+ ],
+ "ritual": {
+  "cue": "after the first coffee, at the kitchen table, before I open email",
+  "place": "kitchen table",
+  "minutes": 15
+ }
+}

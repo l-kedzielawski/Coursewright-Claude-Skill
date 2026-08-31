@@ -1,0 +1,486 @@
+{
+ "id": "part1",
+ "title": "Part 1 — Building the model and the first training loop",
+ "tldr": "Start at the target: load OpenAI's released GPT-2 124M weights through HuggingFace's PyTorch port, then write your own `GPT` module whose parameter names match, so the state dict drops straight in. The model is **12 layers, 12 heads, 768 channels, 1024 context, 50257 vocab**. Each block is **pre-norm**: `x = x + attn(ln_1(x))`, `x = x + mlp(ln_2(x))` — normalization *outside* the residual stream, which keeps a clean gradient path from the loss to the tokens. Then swap the pretrained weights for random init, add a data loader and a loss, and check three things before trusting any of it: the initial loss matches `-ln(1/vocab)`, the model can **overfit a single batch**, and the **token embedding and the classifier are the same tensor** (weight tying, ~30 % of the parameters).",
+ "sections": [
+  {
+   "name": "What is actually being reproduced",
+   "cards": [
+    {
+     "term": "GPT-2 124M",
+     "lines": [
+      "**GPT-2 124M** — the smallest of the four models OpenAI released in 2019 (124M → 1558M parameters).",
+      "- **How:** 12 transformer layers, 12 attention heads, 768 embedding channels, block size (max context) 1024, vocabulary 50257.",
+      "- **Why the small one:** releases come as a miniseries so you can plot model size against downstream metrics and read off scaling laws. Reproducing the smallest is cheap enough to do end to end — roughly an hour and about $10 of rented cloud GPU.",
+      "- **Gotcha:** the parameter-count table in the GPT-2 paper is wrong; the repository acknowledges an error in how the parameters were summed.",
+      "- **vs.** GPT-2 released **weights but almost no training detail**; GPT-3 released **detail but no weights**. The architectures are close enough (GPT-3 mainly widens context 1024 → 2048) that you reproduce GPT-2 using GPT-3's documented hyperparameters."
+     ]
+    },
+    {
+     "term": "Vocabulary 50257",
+     "lines": [
+      "**Vocabulary 50257** — 50,000 BPE merges + 256 raw byte tokens + 1 special `<|endoftext|>` token (id 50256).",
+      "- **How:** `<|endoftext|>` delimits documents and doubles as the token you start generation from."
+     ]
+    },
+    {
+     "term": "Why not the original code:",
+     "lines": [
+      "**Why not the original code:** OpenAI's released GPT-2 code is TensorFlow and inference-only.",
+      "- **How:** HuggingFace's `GPT2LMHeadModel.from_pretrained(\"gpt2\")` already ported the weights to PyTorch — `\"gpt2\"` is the **124M** model, `\"gpt2-xl\"` is the 1.5B one.",
+      "- **Why:** loading someone's checkpoint into *your* class proves you are in the same model family; after that you only have to rediscover a good setting of the weights."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "The skeleton, and GPT-2's two departures from the Transformer",
+   "cards": [
+    {
+     "term": "Decoder-only",
+     "lines": [
+      "**Decoder-only** — GPT-2 deletes the encoder stack and the cross-attention that read from it.",
+      "- **How:** what remains is embeddings → N identical blocks → final norm → classifier."
+     ]
+    },
+    {
+     "term": "The two GPT-2 changes",
+     "lines": [
+      "**The two GPT-2 changes** (paper §2.3) — layer norms move, and one is added.",
+      "- **How:** normalization moves to *before* each sub-layer (**pre-norm**), and an extra layer norm is inserted before the final classifier.",
+      "- **Why:** in the original post-norm design the residual pathway runs *through* a normalization. Pre-norm leaves a single clean residual stream from the supervision all the way down to the tokens.",
+      "- **Intuition:** addition distributes gradient equally to both of its branches, so a clean residual stream hands the gradient from the top straight to the inputs, unchanged, while each block still adds its own contribution on the side."
+     ]
+    },
+    {
+     "term": "Module layout",
+     "lines": [
+      "**Module layout** (names chosen to match HuggingFace, so the state dict ports cleanly):",
+      "- `transformer.wte` — token embedding, 50257 × 768. `transformer.wpe` — position embedding, 1024 × 768.",
+      "- `transformer.h` — a `ModuleList` of 12 blocks, indexed `h.0 … h.11`. `transformer.ln_f` — the added final norm.",
+      "- `lm_head` — `Linear(768, 50257, bias=False)`, the classifier.",
+      "- **Gotcha:** `nn.Embedding` is just a wrapper around one tensor that you index by row — nothing more."
+     ]
+    },
+    {
+     "term": "Learned positional embeddings",
+     "lines": [
+      "**Learned positional embeddings** — GPT-2 trains `wpe` from random init like any other parameter.",
+      "- **vs.** the original Transformer *fixed* its positional encodings to sinusoids of different frequencies.",
+      "- **e.g.** trained `wpe` rows come out looking sinusoid-like anyway — the optimization rediscovers the structure. In the released 124M checkpoint the curves are still visibly jagged, a fingerprint of an under-trained model."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Inside a block: attention is reduce, MLP is map",
+   "cards": [
+    {
+     "term": "Attention",
+     "lines": [
+      "**Attention** — the only place tokens exchange information.",
+      "- **How:** each token emits a query, key and value; queries dot keys to score how interesting tokens find each other; a causal mask blocks attention to the future; softmax normalizes to 1; the weights times the values is a weighted sum of what the token found interesting.",
+      "- **Intuition:** it is a **reduce** — a pooling, aggregating, weighted-sum operation across the sequence.",
+      "- **How (efficient form):** one `c_attn` linear produces q, k and v at once (768 → 3×768), then splits; the head count is folded into the batch dimension so PyTorch runs all heads in parallel; a final transpose-and-view *is* the concatenation of heads. Mathematically identical to looping over separate head modules — just faster."
+     ]
+    },
+    {
+     "term": "MLP",
+     "lines": [
+      "**MLP** — the per-token computation, with no cross-token communication at all.",
+      "- **How:** `Linear(768 → 3072)` → GELU → `Linear(3072 → 768)`, i.e. a 4× inner width.",
+      "- **Intuition:** it is a **map**. So a Transformer is a repeated application of map-reduce: tokens communicate, then each thinks about what it gathered, and every block iteratively refines the residual stream."
+     ]
+    },
+    {
+     "term": "GELU",
+     "lines": [
+      "**GELU** — the nonlinearity, used here in its `tanh` approximation.",
+      "- **vs.** ReLU has an exactly flat tail at zero, so an activation landing there gets exactly zero gradient forever — the **dead ReLU neuron**. GELU always has a local gradient, so there is always some adaptation.",
+      "- **Origin:** the approximation exists only because `erf` was slow in TensorFlow at the time; it was then inherited by BERT and GPT-2. There is no good reason to prefer it today — but reproducing GPT-2 exactly means using it.",
+      "- **vs.** modern models (e.g. Llama 3) have moved on again, to SwiGLU and relatives."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Porting weights, then forwarding",
+   "cards": [
+    {
+     "term": "Loading the state dict",
+     "lines": [
+      "**Loading the state dict** — copy tensors key by key, with two exceptions.",
+      "- **How:** skip **buffers**, not parameters — e.g. `attn.bias`, which is only the causal mask. And transpose the handful of weights that come out of the TensorFlow checkpoint in the opposite layout to what PyTorch wants (a hardcoded list).",
+      "- **Why:** it is dull code, but it buys certainty: the same class can hold OpenAI's weights and your own."
+     ]
+    },
+    {
+     "term": "Forward pass",
+     "lines": [
+      "**Forward pass** — input `idx` of shape (B, T), with T ≤ block size.",
+      "- **How:** build positions with `torch.arange(0, T, device=idx.device)`; add token and position embeddings (the positions broadcast across the batch, since every row shares them); run the blocks; final norm; classifier → logits of shape (B, T, vocab).",
+      "- **Why the device matters:** creating the position tensor on `idx`'s device is what stops a CPU/GPU tensor mismatch later.",
+      "- **e.g.** at every (b, t) the logits predict token t+1, and are one softmax away from probabilities."
+     ]
+    },
+    {
+     "term": "Sampling",
+     "lines": [
+      "**Sampling** — reproduce HuggingFace's pipeline behaviour by hand.",
+      "- **How:** `model.eval()`, model to device, encode the prefix with `tiktoken`'s gpt2 encoding, repeat the row to make a batch, then loop under `torch.no_grad()`: forward, keep **only the last position's logits**, softmax, **top-k = 50** (HuggingFace's default), renormalize, `multinomial`, append the new column.",
+      "- **Why top-k:** clamping everything below the 50th probability to zero keeps the model from sampling a rare token and going off the rails.",
+      "- **Gotcha:** computing logits for every position and throwing all but the last away is correct but wasteful. `no_grad` matters too — it stops PyTorch caching intermediates for a backward pass that will never come.",
+      "- 💡 **Tip:** autodetect the device — `cuda`, else `mps` (Apple silicon), else `cpu` — so the same script runs anywhere. CPU is slow but perfectly usable for the early sections."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Data, loss, and the first optimization loop",
+   "cards": [
+    {
+     "term": "Tiny Shakespeare",
+     "lines": [
+      "**Tiny Shakespeare** — the debugging dataset: about 1.1 M characters, roughly 338 K GPT-2 tokens.",
+      "- **Why:** the GPT-2 tokenizer compresses at roughly 3 characters per token, so a small ASCII file is a few hundred thousand tokens — enough to get off the ground, small enough to iterate on.",
+      "- **e.g.** token 198 is a newline, so you can read the tokenization by eye."
+     ]
+    },
+    {
+     "term": "Making (B, T) batches",
+     "lines": [
+      "**Making (B, T) batches** — the trick is one extra token.",
+      "- **How:** load a buffer of `B*T + 1` tokens; `x = buf[:-1].view(B, T)` and `y = buf[1:].view(B, T)`. The `+1` exists because the last input token still needs a ground-truth next token.",
+      "- **How (loader):** walk the token stream in strides of `B*T`, wrapping to zero at the end. That is also \"sampling without replacement until an epoch boundary\" — a token is not seen again until the next epoch."
+     ]
+    },
+    {
+     "term": "Cross-entropy",
+     "lines": [
+      "**Cross-entropy** — `F.cross_entropy(logits.view(-1, vocab), targets.view(-1))`.",
+      "- **Why the flatten:** cross entropy will not take a (B, T, vocab) input, so collapse it to (B*T, vocab) and (B*T,).",
+      "- ⚠️ **Warning:** its default reduction is **mean**. Remember that — it is exactly what breaks gradient accumulation in Part 3."
+     ]
+    },
+    {
+     "term": "Sanity check the initial loss",
+     "lines": [
+      "**Sanity check the initial loss** — you know the number in advance.",
+      "- **How:** at init every token should get roughly uniform probability 1/50257, and cross entropy is the negative log likelihood, so expect `-ln(1/50257) ≈ 10.82`.",
+      "- **Why:** ~11 means the initial distribution is diffuse and the network is not confidently wrong anywhere. A very different number means the initialization is broken before you have trained at all."
+     ]
+    },
+    {
+     "term": "AdamW",
+     "lines": [
+      "**AdamW** — the optimizer, in place of SGD.",
+      "- **How:** keeps two buffers per parameter, `m` and `v` (first and second moment) — something momentum-like plus something RMSProp-like, a per-element normalization that speeds up language-model training considerably.",
+      "- **vs.** AdamW is essentially Adam with its weight-decay bug fixed (decoupled decay).",
+      "- ⚠️ **Warning:** `backward()` *accumulates* (`+=`) into `.grad`, so every step must begin with `optimizer.zero_grad()`.",
+      "- **e.g.** `lr = 3e-4` is a good default for the earliest debugging."
+     ]
+    },
+    {
+     "term": "Overfit a single batch",
+     "lines": [
+      "**Overfit a single batch** — the first real test that the whole loop works.",
+      "- **How:** loop on one batch without fetching new data; the loss should crush from ~11 toward zero as the model memorizes it.",
+      "- **Then:** with a real loader, 50 steps takes the loss to roughly 6.6 — and most of that gain is just driving the logits of tokens that never occur in Shakespeare toward negative infinity.",
+      "- **Gotcha:** `module.to(device)` mutates the module, but `tensor.to(device)` returns a **new** tensor. Forgetting `buf = buf.to(device)` gives the classic \"expected all tensors to be on the same device\" error."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Two details GPT-2 got right that are easy to miss",
+   "cards": [
+    {
+     "term": "Weight tying",
+     "lines": [
+      "**Weight tying** — `wte.weight` and `lm_head.weight` are the *same tensor*, not two tensors of the same shape.",
+      "- **How:** both are 50257 × 768; in the released checkpoint they are element-wise equal *and* share a data pointer. In code: `self.transformer.wte.weight = self.lm_head.weight`.",
+      "- **Why:** semantically similar tokens should sit near each other in the input embedding *and* should receive similar output probabilities — the same similarity structure is wanted at the bottom and the top of the network. Tying was proposed by Press & Wolf (2017) and adopted by the original Transformer paper and GPT-2.",
+      "- **e.g.** 768 × 50257 ≈ **40 M parameters saved out of 124 M — about 30 %** of the model. Both uses contribute gradient to the one shared tensor in the backward pass."
+     ]
+    },
+    {
+     "term": "Initialization",
+     "lines": [
+      "**Initialization** — read from OpenAI's released code, since the papers barely say.",
+      "- **How:** weights normal with **std 0.02**; biases explicitly **zero** (PyTorch's default is uniform, so this must be set); embeddings 0.02 (OpenAI used 0.01 for positions — close enough to ignore); LayerNorm left at PyTorch's default of scale 1, bias 0.",
+      "- **Intuition:** 0.02 is roughly a Xavier-style `1/sqrt(fan_in)` for these widths — `1/sqrt(768) ≈ 0.036`, `1/sqrt(1600) ≈ 0.025`. Hardcoding a constant is not crazy here, though a real scheme would scale with model width."
+     ]
+    },
+    {
+     "term": "Residual init scaling",
+     "lines": [
+      "**Residual init scaling** — scale the weights of residual-output layers by `1/sqrt(N)`.",
+      "- **Why:** a residual stream only ever gets added to, so its variance grows with depth. Add 100 unit-variance vectors and the standard deviation is 10 (`sqrt(100)`); scaling each contribution by `1/sqrt(N)` puts it back at 1.",
+      "- **How:** flag the projection at the end of each sub-layer (e.g. a custom `NANOGPT_SCALE_INIT` attribute) and set its std to `0.02 * (2 * n_layer) ** -0.5`.",
+      "- **Gotcha:** `N` is **2 × n_layer**, not `n_layer`, because every layer adds to the residual stream **twice** — once from attention, once from the MLP."
+     ]
+    }
+   ]
+  }
+ ],
+ "hooks": [
+  {
+   "q": "Give the five numbers that define GPT-2 124M.",
+   "a": "12 layers, 12 heads, 768 embedding channels, 1024 block size, 50257 vocabulary."
+  },
+  {
+   "q": "What does 50257 decompose into?",
+   "a": "50,000 BPE merges + 256 raw byte tokens + 1 `<|endoftext|>` token (id 50256)."
+  },
+  {
+   "q": "Why reference the GPT-3 paper when reproducing GPT-2?",
+   "a": "GPT-2 released weights but almost no training detail; GPT-3 documents the hyperparameters, and the architectures are nearly the same."
+  },
+  {
+   "q": "What are GPT-2's two architectural changes from the original Transformer?",
+   "a": "layer norms move to before each sub-layer (pre-norm), and an extra layer norm is added before the final classifier."
+  },
+  {
+   "q": "Why is a clean residual stream desirable?",
+   "a": "addition distributes gradient equally to both branches, so the gradient reaches the tokens unchanged instead of passing through a normalization on the way."
+  },
+  {
+   "q": "In what sense is a Transformer a map-reduce?",
+   "a": "attention is the reduce — the only place tokens communicate — and the MLP is the map, applied to each token independently."
+  },
+  {
+   "q": "What is the MLP's inner width in GPT-2 124M?",
+   "a": "3072, i.e. 4 × 768, with GELU between the two projections."
+  },
+  {
+   "q": "What problem does GELU avoid that ReLU has?",
+   "a": "the dead-neuron problem — ReLU's exactly flat tail gives zero gradient forever, while GELU always has a local gradient."
+  },
+  {
+   "q": "Why does GPT-2 use the *approximate* (tanh) GELU?",
+   "a": "purely historical — `erf` was slow in TensorFlow, so the approximation was used and inherited by BERT and GPT-2."
+  },
+  {
+   "q": "How do GPT-2's positional embeddings differ from the original Transformer's?",
+   "a": "GPT-2 *learns* them as ordinary parameters; the original Transformer fixed them to sinusoids."
+  },
+  {
+   "q": "Trained position embeddings look sinusoid-like but jagged. What does the jaggedness suggest?",
+   "a": "an under-trained model — more training smooths those curves out."
+  },
+  {
+   "q": "When porting the HuggingFace state dict, what gets skipped and what gets transposed?",
+   "a": "buffers such as `attn.bias` (the causal mask) are skipped, and a hardcoded set of weights from the TensorFlow checkpoint are transposed."
+  },
+  {
+   "q": "In the efficient attention implementation, where do the heads go?",
+   "a": "the head count is folded into the batch dimension so all heads run in parallel; the final transpose-and-view performs the concatenation."
+  },
+  {
+   "q": "Why must positions be created with `device=idx.device`?",
+   "a": "so the position tensor lands on the same device as the input and the addition does not fail on a CPU/GPU mismatch."
+  },
+  {
+   "q": "What is top-k = 50 doing, and why?",
+   "a": "keeping the 50 most likely tokens, zeroing and renormalizing the rest, so the model never samples a very rare token and goes off the rails."
+  },
+  {
+   "q": "How do you build `x` and `y` from a token stream?",
+   "a": "fetch `B*T + 1` tokens, then `x = buf[:-1].view(B, T)` and `y = buf[1:].view(B, T)` — the extra token is the last position's label."
+  },
+  {
+   "q": "Why must logits be flattened before cross entropy?",
+   "a": "`F.cross_entropy` will not accept a (B, T, vocab) input, so it becomes (B*T, vocab) against (B*T,) targets."
+  },
+  {
+   "q": "What loss do you expect at initialization, and why?",
+   "a": "about 10.82 — `-ln(1/50257)`, the negative log likelihood of a uniform distribution over the vocabulary."
+  },
+  {
+   "q": "What does a ~10.8 initial loss actually tell you?",
+   "a": "the initial distribution is diffuse — the model is not confidently wrong about any token yet."
+  },
+  {
+   "q": "What two buffers does AdamW keep per parameter, and what are they like?",
+   "a": "`m` and `v`, the first and second moments — momentum-like and RMSProp-like respectively."
+  },
+  {
+   "q": "Why must you call `zero_grad()` every step?",
+   "a": "`backward()` does `+=` into `.grad`, so gradients from the previous step would otherwise accumulate."
+  },
+  {
+   "q": "What is the first smoke test for a new training loop?",
+   "a": "overfit a single batch — loop on one batch and watch the loss crush toward zero."
+  },
+  {
+   "q": "Fifty steps on Shakespeare takes the loss from ~11 to ~6.6. Where does most of that come from?",
+   "a": "driving the logits of the many tokens that never appear in the dataset toward negative infinity."
+  },
+  {
+   "q": "Why does `buf.to(device)` behave differently from `model.to(device)`?",
+   "a": "modules are moved in place; tensors are not — `.to()` returns a new tensor, so you must reassign it."
+  },
+  {
+   "q": "What is weight tying in GPT-2 and how do you verify it in a checkpoint?",
+   "a": "`wte.weight` and `lm_head.weight` are one shared tensor — element-wise equal *and* sharing a data pointer."
+  },
+  {
+   "q": "Why should the input embedding and the output classifier share weights?",
+   "a": "similar tokens should be near each other in embedding space and should also get similar output probabilities, so the same similarity structure is wanted at both ends."
+  },
+  {
+   "q": "How many parameters does weight tying save in the 124M model?",
+   "a": "about 40 M of 124 M — roughly 30 %."
+  },
+  {
+   "q": "What initialization does OpenAI's GPT-2 code use?",
+   "a": "normal with std 0.02 for weights, zeros for biases, 0.02 for embeddings, and PyTorch's default (1, 0) for LayerNorm."
+  },
+  {
+   "q": "Why is zero bias initialization worth writing out explicitly?",
+   "a": "PyTorch's default bias init is uniform, not zero, so you only get zeros if you set them."
+  },
+  {
+   "q": "Why does the residual stream need `1/sqrt(N)` init scaling?",
+   "a": "because it is only ever added to, its variance grows with depth — adding 100 unit-variance vectors gives std 10, and `1/sqrt(N)` puts it back at 1."
+  },
+  {
+   "q": "Why is N twice the number of layers?",
+   "a": "each layer writes into the residual stream twice, once from attention and once from the MLP. ---"
+  }
+ ],
+ "vocab": [
+  {
+   "term": "GPT-2 124M",
+   "def": "12 layers, 12 heads, 768 channels, 1024 context, 50257 vocab",
+   "card": [
+    0,
+    0
+   ]
+  },
+  {
+   "term": "block size",
+   "def": "the maximum sequence length the model can attend over"
+  },
+  {
+   "term": "vocab 50257",
+   "def": "50,000 BPE merges + 256 byte tokens + 1 `<|endoftext|>`"
+  },
+  {
+   "term": "wte",
+   "def": "token embedding table, 50257 × 768"
+  },
+  {
+   "term": "wpe",
+   "def": "*learned* absolute position embedding table, 1024 × 768"
+  },
+  {
+   "term": "decoder-only",
+   "def": "no encoder stack and no cross-attention",
+   "card": [
+    1,
+    0
+   ]
+  },
+  {
+   "term": "pre-norm",
+   "def": "layer norm applied before each sub-layer, leaving the residual stream clean"
+  },
+  {
+   "term": "residual stream",
+   "def": "the additive pathway carrying the representation through the blocks"
+  },
+  {
+   "term": "attention as reduce",
+   "def": "the only cross-token operation, a masked weighted sum",
+   "card": [
+    2,
+    0
+   ]
+  },
+  {
+   "term": "MLP as map",
+   "def": "per-token computation, 768 → 3072 → 768",
+   "card": [
+    2,
+    1
+   ]
+  },
+  {
+   "term": "GELU",
+   "def": "smooth ReLU-like nonlinearity with no flat zero tail; GPT-2 uses the tanh approximation",
+   "card": [
+    2,
+    2
+   ]
+  },
+  {
+   "term": "dead ReLU neuron",
+   "def": "an activation stuck in ReLU's flat region, receiving exactly zero gradient"
+  },
+  {
+   "term": "causal mask",
+   "def": "the buffer that blocks attention to future tokens"
+  },
+  {
+   "term": "buffer",
+   "def": "a registered tensor that is not a parameter"
+  },
+  {
+   "term": "top-k sampling",
+   "def": "keep the k most likely tokens, renormalize, sample",
+   "card": [
+    3,
+    2
+   ]
+  },
+  {
+   "term": "tiktoken",
+   "def": "OpenAI's tokenizer library"
+  },
+  {
+   "term": "cross-entropy",
+   "def": "negative log likelihood; default reduction **mean**",
+   "card": [
+    4,
+    2
+   ]
+  },
+  {
+   "term": "expected init loss",
+   "def": "`-ln(1/vocab) ≈ 10.82`"
+  },
+  {
+   "term": "AdamW",
+   "def": "Adam with decoupled weight decay; keeps first and second moment buffers `m`, `v`",
+   "card": [
+    4,
+    4
+   ]
+  },
+  {
+   "term": "overfit a single batch",
+   "def": "the standard smoke test that the training loop is wired correctly",
+   "card": [
+    4,
+    5
+   ]
+  },
+  {
+   "term": "weight tying",
+   "def": "sharing one tensor between `wte` and `lm_head`, saving ~30 % of parameters",
+   "card": [
+    5,
+    0
+   ]
+  },
+  {
+   "term": "residual init scaling",
+   "def": "scaling residual-output weights by `1/sqrt(2",
+   "card": [
+    5,
+    2
+   ]
+  }
+ ]
+}

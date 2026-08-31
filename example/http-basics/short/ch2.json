@@ -1,0 +1,29 @@
+{
+ "id": "ch2", "chapter": "2", "title": "Chapter 2 — write it out",
+ "questions": [
+  {"n": 1, "tier": 1, "concept": "status classes",
+   "q": "List the five status-code classes with their meaning, and explain why a client benefits from knowing only the first digit.",
+   "rubric": ["1xx informational", "2xx success", "3xx redirection", "4xx client error, 5xx server error", "A client can handle an unfamiliar code correctly from its class alone"],
+   "explain": "The class assigns blame. An unknown 499 is still known to be the client's fault, so generic handling stays correct."},
+  {"n": 2, "tier": 1, "concept": "401 vs 403",
+   "q": "Write the two-sentence explanation of 401 vs 403 you would put in an API's docs.",
+   "rubric": ["401 = not authenticated / credentials missing or invalid", "401 carries a `WWW-Authenticate` challenge", "403 = authenticated, but not permitted for this resource", "Retrying 401 with credentials may work; retrying 403 with the same identity will not"],
+   "explain": "401 is *who are you*; 403 is *I know who you are and the answer is no*. The retry advice is what makes it useful."},
+  {"n": 3, "tier": 1, "concept": "redirect axes",
+   "q": "Lay out 301, 302, 307 and 308 on their two axes and say which you would return after a successful form POST.",
+   "rubric": ["Permanent: 301 and 308; temporary: 302 and 307", "Method-preserving: 307 and 308; in practice not preserved: 301 and 302", "After a form POST you usually want 303 (or 302) so the follow-up is a GET", "Naming the POST-to-GET rewrite as the reason"],
+   "explain": "Two independent axes. The POST-redirect-GET pattern deliberately wants the method downgraded, which is the one case where 302/303 is right."},
+  {"n": 4, "tier": 1, "concept": "cache directives",
+   "q": "Explain `no-cache`, `no-store`, `max-age` and `private` as if to someone who thinks all four mean 'don't cache'.",
+   "rubric": ["`max-age=N` — usable without asking for N seconds", "`no-cache` — may be stored, must be revalidated before each use", "`no-store` — must not be written down at all", "`private` — browser only, not shared caches or proxies"],
+   "explain": "Only `no-store` actually forbids caching. `no-cache` is *ask first*, which is a very different performance profile."},
+  {"n": 5, "tier": 1, "concept": "conditional requests",
+   "q": "Trace a full ETag revalidation, both requests and both responses, and say what it saves.",
+   "rubric": ["First response carries `ETag: \"v9\"` and the body", "Later request carries `If-None-Match: \"v9\"`", "If unchanged: `304 Not Modified`, headers only, no body", "If changed: 200 with the new body and a new ETag", "Saves the body transfer, not the round trip"],
+   "explain": "The round trip still happens — what disappears is the payload. That is why it helps most on large, rarely-changing resources."},
+  {"n": 6, "tier": 2, "concept": "debugging stale content",
+   "q": "A user reports seeing yesterday's version of a page. Write your first three diagnostic steps, in order.",
+   "rubric": ["Inspect the response headers on the real request (`curl -I` or devtools)", "Check `Cache-Control` freshness and whether a validator is present", "Check for an intermediary — CDN or proxy — with its own copy", "Only then look at the application code"],
+   "explain": "Look at the headers before the code. Most *why won't it update* reports are a freshness directive or a CDN copy."}
+ ]
+}

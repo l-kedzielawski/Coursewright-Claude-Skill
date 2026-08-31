@@ -1,0 +1,13 @@
+{
+ "chapter": "2", "title": "Earn every millisecond",
+ "goal": "Take a working training step and build a speed ledger: measure ms/step and tokens/second at FP32, then after TF32, then after bfloat16 autocast, then after torch.compile. Record each number and whether the loss changed. Then deliberately make one size ugly and measure the cost.",
+ "check": "A five-row table of ms/step with the loss beside it, and one row where you made the vocab size ugly and can quantify what it cost.",
+ "hints": [
+  "Worked: time correctly first, or nothing else means anything — `torch.cuda.synchronize()` before both clock reads, and discard iteration 0. Print `tokens/sec = B*T/dt` alongside ms so the number survives a batch-size change.",
+  "Faded: add the changes one at a time and re-measure after each: `torch.set_float32_matmul_precision('high')`, then `torch.autocast(device_type='cuda', dtype=torch.bfloat16)` around forward+loss only, then `torch.compile(model)`. A change that alters the loss by more than floating-point noise is a bug, not a speedup.",
+  "Solo: set the vocab to 50257 versus 50304 and then to something genuinely hostile like 50261. Predict the ordering before you run it, and explain the result in terms of block tiles.",
+  "No GPU? Do the ledger on CPU with torch.compile alone. The precision rows need Ampere or newer; write down what you expect them to show and why."
+ ],
+ "estimatedMinutes": 60,
+ "status": "pending"
+}

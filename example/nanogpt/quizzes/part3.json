@@ -1,0 +1,422 @@
+{
+ "id": "part3",
+ "title": "Part 3 — Hyperparameters, gradient accumulation, and eight GPUs",
+ "chapters": "3",
+ "sections": [
+  {
+   "id": "A",
+   "name": "Optimizer settings from GPT-3",
+   "tier": 1
+  },
+  {
+   "id": "B",
+   "name": "The learning-rate schedule",
+   "tier": 1
+  },
+  {
+   "id": "C",
+   "name": "Gradient accumulation",
+   "tier": 1
+  },
+  {
+   "id": "D",
+   "name": "DistributedDataParallel",
+   "tier": 1
+  },
+  {
+   "id": "E",
+   "name": "Judgment calls and what was skipped",
+   "tier": 2
+  },
+  {
+   "id": "Z",
+   "name": "Sequences",
+   "tier": 1
+  }
+ ],
+ "questions": [
+  {
+   "n": 1,
+   "section": "A",
+   "tier": 1,
+   "q": "Which AdamW default has to be changed to match GPT-3's published settings?",
+   "options": [
+    "amsgrad — GPT-3 enables it, and PyTorch leaves it switched off by default instead",
+    "beta2 — PyTorch defaults to 0.999 and GPT-3 uses 0.95, while eps already matches",
+    "eps — PyTorch defaults to 1e-6 and GPT-3 uses 1e-8, while the betas already match",
+    "beta1 — PyTorch defaults to 0.95 and GPT-3 uses 0.9, while the rest already match"
+   ],
+   "answer": "b",
+   "explain": "GPT-3 uses betas (0.9, 0.95) and eps 1e-8; only beta2 differs from PyTorch's defaults."
+  },
+  {
+   "n": 2,
+   "section": "A",
+   "tier": 1,
+   "q": "Where in a training step does global gradient-norm clipping belong?",
+   "options": [
+    "After `optimizer.step()`, so the next step starts from a bounded gradient state",
+    "Inside the loss function, alongside the division by the accumulation step count",
+    "After `backward()` and before `optimizer.step()`, once all gradients exist",
+    "Before `backward()`, so the loss is bounded before gradients are computed at all"
+   ],
+   "answer": "c",
+   "explain": "It needs finished gradients and must run before they are applied — so between backward and step."
+  },
+  {
+   "n": 3,
+   "section": "A",
+   "tier": 1,
+   "q": "What is gradient clipping actually protecting you from?",
+   "options": [
+    "Gradients underflowing to zero in bfloat16, which would stall learning completely",
+    "The residual stream's variance growing with depth and destabilizing the forward pass",
+    "Adam's second-moment buffer saturating, which makes the effective step size collapse",
+    "An unlucky batch giving a huge loss, hence a huge gradient that shocks the model"
+   ],
+   "answer": "d",
+   "explain": "It bounds how far any single bad batch can move the model. A patch over deeper issues, and widely used anyway."
+  },
+  {
+   "n": 4,
+   "section": "A",
+   "tier": 1,
+   "q": "What does a healthy gradient-norm trace look like over a run?",
+   "options": [
+    "High early — around 30 at initialization — then settling below 1 and staying there",
+    "Flat near 1.0 from the first step, since clipping holds it at exactly the threshold",
+    "Near zero early while the model is random, then rising steadily as it starts to learn",
+    "Oscillating with the cosine schedule, since the norm tracks the learning rate directly"
+   ],
+   "answer": "a",
+   "explain": "A burst of easy learning at init (mostly output-token biases) makes the norm large; it settles fast. Climbing or spiking later means instability."
+  },
+  {
+   "n": 5,
+   "section": "A",
+   "tier": 1,
+   "q": "Which parameters get weight decay in this implementation, and which are exempt?",
+   "options": [
+    "1D tensors are decayed and matmul weights exempt, to leave the projections free",
+    "2D and higher tensors are decayed; 1D tensors — biases and LayerNorm — are not",
+    "Only the embeddings are decayed, since they hold the bulk of the parameter count",
+    "Everything is decayed except the tied classifier, which would be decayed twice over"
+   ],
+   "answer": "b",
+   "explain": "Decay the weights that participate in matrix multiplies plus the embeddings; leave biases and LayerNorm scales alone. Here that is 50 tensors versus 98."
+  },
+  {
+   "n": 6,
+   "section": "A",
+   "tier": 1,
+   "q": "What weight decay does GPT-3 use, and how does that compare with PyTorch's AdamW default?",
+   "options": [
+    "0.001, which is ten times lower than AdamW's default of 0.01",
+    "0.5, which is fifty times higher than AdamW's default of 0.01",
+    "0.1, which is ten times higher than AdamW's default of 0.01",
+    "0.01, which is exactly AdamW's default, so nothing needs changing"
+   ],
+   "answer": "c",
+   "explain": "0.1 against a 0.01 default — an easy setting to leave wrong by accident."
+  },
+  {
+   "n": 7,
+   "section": "A",
+   "tier": 1,
+   "q": "What does `fused=True` change about AdamW, and why is it guarded with `inspect.signature`?",
+   "options": [
+    "It fuses the optimizer with the backward pass; the check confirms CUDA is available at all",
+    "It merges the `m` and `v` buffers into one tensor; the check confirms the dtype supports it",
+    "It compiles the update with Triton; the check confirms a compiler is installed on the box",
+    "One kernel updates all parameters instead of a per-tensor loop; older PyTorch lacks the kwarg"
+   ],
+   "answer": "d",
+   "explain": "It removes per-tensor kernel-launch overhead (~93 ms → ~90 ms). The guard exists because the argument was added later."
+  },
+  {
+   "n": 8,
+   "section": "B",
+   "tier": 1,
+   "q": "Describe GPT-3's learning-rate schedule in its published numbers.",
+   "options": [
+    "Linear warmup over 375 M tokens, then cosine decay to 10 % of max over 260 B of 300 B",
+    "Linear warmup over 260 B tokens, then linear decay to zero across the remaining 40 B",
+    "No warmup, then a step decay that halves the rate every 100 B tokens of training",
+    "Cosine warmup over 375 B tokens, then a constant rate held for the rest of the run"
+   ],
+   "answer": "a",
+   "explain": "Warmup, cosine decay to a 10 % floor, then training continues at that floor. This run compresses the same shape into its own horizon."
+  },
+  {
+   "n": 9,
+   "section": "B",
+   "tier": 1,
+   "q": "What maximum learning rate does GPT-3's table give for the 12-layer/768 model?",
+   "options": [
+    "6e-5, a tenth of the 3e-4 that was used as a debugging default",
+    "6e-4, twice the 3e-4 that was used as a debugging default earlier",
+    "3e-4, the same value used as a debugging default earlier on",
+    "1e-4, a third of the 3e-4 debugging default used earlier on"
+   ],
+   "answer": "b",
+   "explain": "'GPT-3 Small' has the GPT-2 124M shape and trains at 6e-4 — and even that later looks conservative."
+  },
+  {
+   "n": 10,
+   "section": "B",
+   "tier": 1,
+   "q": "How do you actually apply a computed learning rate in PyTorch?",
+   "options": [
+    "Pass it into `optimizer.step(lr=...)`, which overrides the constructor's value",
+    "Rebuild the optimizer each step with the new rate, preserving its state dict",
+    "Iterate `optimizer.param_groups` and assign `group['lr']`, since there can be several",
+    "Assign `optimizer.lr`, which the optimizer reads at the start of the next step"
+   ],
+   "answer": "c",
+   "explain": "There is a notion of parameter groups even when you only created one, so the assignment goes in a loop."
+  },
+  {
+   "n": 11,
+   "section": "B",
+   "tier": 1,
+   "q": "What pattern does GPT-3's hyperparameter table show as model size grows?",
+   "options": [
+    "Higher learning rates and larger batch sizes as the models get bigger",
+    "Lower learning rates and smaller batch sizes as the models get bigger",
+    "Learning rate and batch size both held fixed across every model size",
+    "Lower learning rates and larger batch sizes as the models get bigger"
+   ],
+   "answer": "d",
+   "explain": "Bigger models train more gently and on more tokens per step — which is why the batch size cannot simply be dropped to fit your GPU."
+  },
+  {
+   "n": 12,
+   "section": "C",
+   "tier": 1,
+   "q": "Why can't you just use a smaller batch size than GPT-3's 0.5 M tokens?",
+   "options": [
+    "Batch size is coupled to the learning rate and other settings you are trying to copy",
+    "Small batches make cross entropy's mean reduction numerically unstable at this scale",
+    "The data loader strides by `B*T`, so a small batch would revisit tokens within an epoch",
+    "DDP requires the global batch to be divisible by the number of ranks and by 1024"
+   ],
+   "answer": "a",
+   "explain": "The hyperparameters were tuned together. Change the batch size alone and you are no longer running the published recipe."
+  },
+  {
+   "n": 13,
+   "section": "C",
+   "tier": 1,
+   "q": "On a single GPU with B = 16 and T = 1024 and a total batch of 2**19 tokens, what is `grad_accum_steps`?",
+   "options": [
+    "4 — the value it takes only once eight GPUs are added to the same total batch",
+    "32 — 524,288 tokens divided by the 16,384 in one forward/backward",
+    "16 — the micro-batch row count, one accumulation step per row of the batch",
+    "8 — 524,288 divided by 65,536, the token count of a full 64-row micro-batch"
+   ],
+   "answer": "b",
+   "explain": "524,288 ÷ (16 × 1024) = 32. It drops to 4 once eight GPUs each do 16,384 tokens."
+  },
+  {
+   "n": 14,
+   "section": "C",
+   "tier": 1,
+   "q": "What property of PyTorch makes gradient accumulation work at all?",
+   "options": [
+    "Autograd keeps the graph alive between steps unless `zero_grad()` frees it",
+    "The loss tensor keeps a reference count, and `step()` divides by that count",
+    "`backward()` adds into `.grad` with `+=`, so many small backward passes sum",
+    "`optimizer.step()` averages whatever gradients it finds since the last zeroing"
+   ],
+   "answer": "c",
+   "explain": "The same accumulation that forces `zero_grad()` in a normal loop is what you exploit deliberately here."
+  },
+  {
+   "n": 15,
+   "section": "C",
+   "tier": 1,
+   "q": "What is the subtle bug in a naive gradient-accumulation loop?",
+   "options": [
+    "Cross entropy reduces by sum but accumulation means, so gradients come out too small",
+    "The learning rate is applied per micro-step, so the effective step size is N times too large",
+    "The clipping runs on partial gradients, so the norm is measured before all of them exist",
+    "Cross entropy reduces by mean but accumulation sums, so the 1/N factor is lost"
+   ],
+   "answer": "d",
+   "explain": "Each micro-batch loss already has its own mean; summing them loses the outer 1/N, so every gradient is `grad_accum_steps` times too large."
+  },
+  {
+   "n": 16,
+   "section": "C",
+   "tier": 1,
+   "q": "How is the accumulation normalization bug fixed?",
+   "options": [
+    "Divide the loss by `grad_accum_steps` inside the micro-step loop",
+    "Multiply the learning rate by `grad_accum_steps` before the optimizer step",
+    "Switch the loss to `reduction='sum'` and divide once after the final micro-step",
+    "Call `zero_grad()` between micro-steps and average the gradients yourself at the end"
+   ],
+   "answer": "a",
+   "explain": "Scaling each loss by 1/N puts the factor inside every contribution, so the accumulated sum equals the big batch's mean."
+  },
+  {
+   "n": 17,
+   "section": "C",
+   "tier": 1,
+   "q": "Why keep a `loss_accum` variable, and why call `.detach()` on what goes into it?",
+   "options": [
+    "It survives the all-reduce, and detaching moves the value off the GPU to the CPU",
+    "Printing `loss` shows only the last micro-step; detaching tracks values, not graph nodes",
+    "It is needed for clipping, and detaching keeps the norm from being counted twice",
+    "The optimizer reads it to scale the step, and detaching stops a second backward pass"
+   ],
+   "answer": "b",
+   "explain": "Without it you report one micro-batch's loss. Without `detach()` you keep the autograd graph alive for no reason."
+  },
+  {
+   "n": 18,
+   "section": "D",
+   "tier": 1,
+   "q": "What does `torchrun --standalone --nproc_per_node=8 train_gpt2.py` do?",
+   "options": [
+    "Splits the model across eight GPUs and inserts the communication between the layers",
+    "Runs the script once and replays it eight times, averaging the resulting checkpoints",
+    "Launches eight copies of the script and sets RANK, LOCAL_RANK and WORLD_SIZE in each",
+    "Launches one process that spawns eight CUDA streams, one per available GPU device"
+   ],
+   "answer": "c",
+   "explain": "Eight ordinary processes running the same file. The environment variables are how each one discovers who it is."
+  },
+  {
+   "n": 19,
+   "section": "D",
+   "tier": 1,
+   "q": "What is the difference between **rank** and **local rank**?",
+   "options": [
+    "Rank is the GPU index; local rank is the index of the process within that GPU",
+    "Rank identifies the node; local rank identifies the process inside that node's queue",
+    "Rank is assigned by torchrun; local rank is assigned by the DDP wrapper at wrap time",
+    "Rank is the global process index; local rank is the GPU index within one node"
+   ],
+   "answer": "d",
+   "explain": "On a single 8-GPU box they coincide. Local rank is what you set the device from; it only diverges across nodes."
+  },
+  {
+   "n": 20,
+   "section": "D",
+   "tier": 1,
+   "q": "What does DDP do to the forward and backward passes?",
+   "options": [
+    "Forward unchanged; at the end of backward it all-reduces gradients to their average",
+    "Forward is split across ranks; backward is unchanged and runs only on rank zero",
+    "Forward unchanged; after `step()` it broadcasts rank zero's parameters to everyone",
+    "Both unchanged; it synchronizes only the optimizer state at the end of each step"
+   ],
+   "answer": "a",
+   "explain": "Every rank ends up with the average gradient, and DDP overlaps that communication with the backward pass still running."
+  },
+  {
+   "n": 21,
+   "section": "D",
+   "tier": 1,
+   "q": "Why should gradient synchronization be suppressed during accumulation, and how is it done here?",
+   "options": [
+    "It would desynchronize the RNG; a per-rank generator seed keeps the ranks in agreement",
+    "All-reducing 32 times is wasted; set `require_backward_grad_sync` true on the last micro-step",
+    "It would deadlock on unequal micro-step counts; the `barrier()` call keeps ranks aligned",
+    "It would double-count gradients; calling `zero_grad()` between micro-steps prevents that"
+   ],
+   "answer": "b",
+   "explain": "You only need the average once. The official route is the `no_sync()` context manager; toggling the flag avoids duplicating the loop body."
+  },
+  {
+   "n": 22,
+   "section": "D",
+   "tier": 1,
+   "q": "DDP averages the gradients across ranks. What else needs averaging, and how?",
+   "options": [
+    "The learning rate, since each rank computes its own schedule independently",
+    "The gradient norm, which otherwise reflects only the master process's slice",
+    "The reported loss — `dist.all_reduce(loss_accum, op=dist.ReduceOp.AVG)`",
+    "The optimizer's `m` and `v` buffers, all-reduced once per optimizer step"
+   ],
+   "answer": "c",
+   "explain": "The loss lives outside the DDP container, so the master would otherwise print only what it saw on its own data."
+  },
+  {
+   "n": 23,
+   "section": "D",
+   "tier": 1,
+   "q": "How does the data loader stop all eight GPUs from training on identical data?",
+   "options": [
+    "It shuffles with a per-rank random seed, so each rank draws a different sample",
+    "It assigns one shard per rank, so no two ranks ever open the same file at once",
+    "DDP handles it — the wrapper slices each batch and hands each rank one portion",
+    "It starts at `B*T*rank` and advances by `B*T*world_size` instead of `B*T`"
+   ],
+   "answer": "d",
+   "explain": "Offset the start by rank, stride by the world size. With rank 0 and world size 1 it collapses back to the original loader."
+  },
+  {
+   "n": 24,
+   "section": "D",
+   "tier": 1,
+   "q": "What breaks after wrapping the model in DDP, and what is the fix?",
+   "options": [
+    "Your own methods such as `configure_optimizers` are hidden; keep `raw_model = model.module`",
+    "The state dict keys gain a prefix, so checkpoints must be renamed before they can be loaded",
+    "`model.eval()` no longer propagates to the wrapped module, so evaluation must be done manually",
+    "Autocast stops applying inside the wrapper, so the forward pass silently reverts to float32"
+   ],
+   "answer": "a",
+   "explain": "DDP is a container; your class sits at `.module`. Keep a handle on it before you wrap."
+  },
+  {
+   "n": 25,
+   "section": "E",
+   "tier": 2,
+   "q": "Why is GPT-3's gradual batch-size ramp skipped in this reproduction?",
+   "options": [
+    "It interacts badly with cosine decay, since the token count per step no longer matches",
+    "Early gradients are highly correlated, so it is a systems win rather than an algorithmic one",
+    "It requires resetting the optimizer state at each batch-size change, which loses momentum",
+    "It only applies above the 1B-parameter scale, where a 0.5 M-token batch is a warmup value"
+   ],
+   "answer": "b",
+   "explain": "Early on, every example is teaching the same thing — which tokens never occur — so a huge batch buys nothing. It also complicates the token arithmetic for no accuracy gain."
+  },
+  {
+   "n": 26,
+   "section": "E",
+   "tier": 2,
+   "q": "Why don't the single-GPU and eight-GPU runs print identical loss numbers?",
+   "options": [
+    "Each rank seeds its own RNG differently, so the eight models start from different weights",
+    "Gradient accumulation and DDP averaging normalize by different counts, biasing the loss",
+    "The loader wraps at different boundaries, so the batches differ; a smaller total batch aligns them",
+    "The all-reduce averages in a nondeterministic order, so floating-point results drift apart"
+   ],
+   "answer": "c",
+   "explain": "A boring, reassuring reason: page boundaries in the data loader, not a correctness bug."
+  },
+  {
+   "n": 27,
+   "section": "Z",
+   "tier": 1,
+   "type": "order",
+   "q": "Order one complete optimizer step of the finished training loop.",
+   "items": [
+    "Zero the gradients",
+    "Run grad_accum_steps micro-batches: forward, scale the loss by 1/grad_accum_steps, backward — syncing gradients only on the last one",
+    "All-reduce the accumulated loss so the printed number covers every rank",
+    "Clip the global gradient norm to 1.0",
+    "Set this step's learning rate on every parameter group",
+    "Call optimizer.step()"
+   ],
+   "explain": "Zero, accumulate (syncing once), reduce the loss for reporting, clip, set the LR, step. Clipping must see finished gradients and must precede the update."
+  }
+ ],
+ "notes": {
+  "authoring": "Section E is judgment and post-hoc explanation, so Tier 2. Q15 and Q16 are the accumulation normalization bug — if either is wrong, assign the toy MSE lab before re-testing."
+ }
+}

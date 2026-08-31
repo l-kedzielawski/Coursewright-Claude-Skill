@@ -1,0 +1,222 @@
+{
+ "id": "ch1",
+ "title": "Ch 1 — The Request/Response Cycle",
+ "chapters": "1",
+ "sections": [
+  {
+   "id": "A",
+   "name": "Anatomy of a request",
+   "tier": 1
+  },
+  {
+   "id": "B",
+   "name": "Statelessness and identity",
+   "tier": 1
+  },
+  {
+   "id": "C",
+   "name": "Method semantics",
+   "tier": 1
+  },
+  {
+   "id": "D",
+   "name": "Framing details",
+   "tier": 2
+  },
+  {
+   "id": "Z",
+   "name": "Sequences",
+   "tier": 1
+  }
+ ],
+ "questions": [
+  {
+   "n": 1,
+   "section": "A",
+   "tier": 1,
+   "q": "What are the three components of an HTTP request line?",
+   "options": [
+    "The header block, the blank separator line, and the body that follows it",
+    "The method, the request target, and the protocol version, in that order",
+    "The status code, its reason phrase, and the protocol version being used",
+    "The host name, the port number, and the path being requested from it"
+   ],
+   "answer": "b",
+   "explain": "`GET /search?q=http HTTP/1.1` — method, target, version. The status code belongs to the response's status line."
+  },
+  {
+   "n": 2,
+   "section": "A",
+   "tier": 1,
+   "q": "What tells an HTTP parser that the headers have ended and the body has begun?",
+   "options": [
+    "A blank line, which terminates the header block and precedes the body",
+    "The `Content-Length` header, whose position marks the end of the block",
+    "A closing `End-Of-Headers` line that both sides agree to send verbatim",
+    "The first header whose name the receiving parser does not recognise"
+   ],
+   "answer": "a",
+   "explain": "Headers are terminated by an empty line. `Content-Length` says how long the body is, not where it starts."
+  },
+  {
+   "n": 3,
+   "section": "A",
+   "tier": 1,
+   "q": "Why does HTTP/1.1 make the `Host` header mandatory on every request?",
+   "options": [
+    "Because proxies are allowed to rewrite the request target and lose the original path",
+    "Because the header is what the server uses to pick the right TLS certificate chain",
+    "Because one IP address can serve many sites, so the server must be told which",
+    "Because the client needs it to know which port the connection should be opened on"
+   ],
+   "answer": "c",
+   "explain": "Virtual hosting: several sites share an address, so the request has to name the one it means."
+  },
+  {
+   "n": 4,
+   "section": "B",
+   "tier": 1,
+   "q": "What does it mean, in practice, that HTTP is **stateless**?",
+   "options": [
+    "The server drops the connection after each response and cannot be kept alive at all",
+    "The server stores no user data of its own and has to delegate all of it to a database",
+    "The server processes requests in strict arrival order and holds no queue of its own",
+    "The server keeps no memory between requests, so the client re-proves who it is"
+   ],
+   "answer": "d",
+   "explain": "Statelessness is about memory between requests, not about connections or storage — hence cookies and tokens."
+  },
+  {
+   "n": 5,
+   "section": "B",
+   "tier": 1,
+   "q": "What is the difference between a server-side **session** and a **token**?",
+   "options": [
+    "A session is encrypted in transit, while a token is deliberately sent in the clear",
+    "A session expires the moment the browser window closes, while a token never expires",
+    "A session lives in the URL query string, while a token lives in a header field",
+    "A session keeps the state on the server behind an opaque id; a token carries its claims"
+   ],
+   "answer": "d",
+   "explain": "Sessions trade server storage for a small cookie; tokens are self-describing so the server stores nothing."
+  },
+  {
+   "n": 6,
+   "section": "B",
+   "tier": 1,
+   "q": "What does the `HttpOnly` flag on a cookie prevent?",
+   "options": [
+    "The cookie from being sent over a plain HTTP connection instead of HTTPS",
+    "JavaScript in the page from reading it, so an XSS bug cannot exfiltrate it",
+    "The cookie from being attached to requests that a third-party site triggers",
+    "The browser from storing it on disk, keeping it in memory for one session"
+   ],
+   "answer": "b",
+   "explain": "`HttpOnly` hides it from scripts; `Secure` is the HTTPS-only flag and `SameSite` is the cross-site one."
+  },
+  {
+   "n": 7,
+   "section": "C",
+   "tier": 1,
+   "q": "A method is described as **safe**. What does that guarantee?",
+   "options": [
+    "Nothing enforceable — it is a promise to read only, which HTTP cannot check",
+    "That the request is encrypted end to end and cannot be read by a proxy",
+    "That the server will reject the request if it would write to any datastore",
+    "That the request will be retried automatically whenever the network fails"
+   ],
+   "answer": "a",
+   "explain": "Safe is intent, not enforcement. A `GET /delete?id=7` that really deletes is legal HTTP and a bad idea."
+  },
+  {
+   "n": 8,
+   "section": "C",
+   "tier": 1,
+   "q": "Why is it especially dangerous to put a destructive action behind a `GET`?",
+   "options": [
+    "Because `GET` requests are logged in full, so the action leaks into log files",
+    "Because crawlers, prefetchers and link previews follow `GET` links unasked",
+    "Because `GET` cannot carry a body, so the action runs with no parameters",
+    "Because caches will replay the same `GET` request against the origin server"
+   ],
+   "answer": "b",
+   "explain": "Anything that walks links will trigger it — no user involved. That is why destructive actions take POST or DELETE."
+  },
+  {
+   "n": 9,
+   "section": "C",
+   "tier": 1,
+   "q": "Which of these is **not** idempotent?",
+   "options": [
+    "`DELETE`, because the second call finds the resource already gone",
+    "`PUT`, because it replaces the whole resource at the target every time",
+    "`POST`, because each call may create another resource all over again",
+    "`HEAD`, because it returns only the headers the server would have sent"
+   ],
+   "answer": "c",
+   "explain": "Repeating a `POST` can create a second record, which is exactly why browsers warn before resubmitting a form."
+  },
+  {
+   "n": 10,
+   "section": "C",
+   "tier": 1,
+   "q": "When is `PUT` the right choice rather than `POST`?",
+   "options": [
+    "When the payload is JSON rather than an encoded HTML form submission",
+    "When the request must be idempotent and the response body can be empty",
+    "When the client chooses the target URL and replaces the whole resource there",
+    "When the resource does not exist yet and the server must invent its address"
+   ],
+   "answer": "c",
+   "explain": "`PUT /users/7` overwrites a known target. `POST /users` submits to a collection that decides the new URL."
+  },
+  {
+   "n": 11,
+   "section": "D",
+   "tier": 2,
+   "q": "How does a receiver know how long a request body is?",
+   "options": [
+    "From `Content-Length` in bytes, or from `Transfer-Encoding: chunked` framing",
+    "From the `Content-Type` header, which implies a maximum size per media type",
+    "From the connection closing, which is the only end-of-body signal available",
+    "From a length prefix written as the first four bytes of the body itself"
+   ],
+   "answer": "a",
+   "explain": "Either an up-front byte count, or chunked framing where each piece declares its own size."
+  },
+  {
+   "n": 12,
+   "section": "D",
+   "tier": 2,
+   "q": "Which line opens an HTTP **response**?",
+   "options": [
+    "The `Content-Type` header naming the media type of what follows",
+    "The request line echoed back so the client can match it to a request",
+    "The `Date` header, which every response is required to send first",
+    "The status line: protocol version, status code, and reason phrase"
+   ],
+   "answer": "d",
+   "explain": "`HTTP/1.1 404 Not Found` — version, code, reason. Header order after that carries no meaning."
+  },
+  {
+   "n": 13,
+   "section": "Z",
+   "tier": 1,
+   "type": "order",
+   "q": "Order the parts of a raw HTTP request as they appear on the wire.",
+   "items": [
+    "Request line — method, target, protocol version",
+    "Header block — one `Name: value` pair per line",
+    "Blank line — terminates the headers",
+    "Body — the optional payload, framed by Content-Length or chunking"
+   ],
+   "explain": "Request line, then headers, then the blank line that ends them, then the optional body."
+  }
+ ],
+ "notes": {
+  "inversions": [
+   9
+  ],
+  "authoring": "Demo quiz for the example course — 13 questions across 5 sections."
+ }
+}

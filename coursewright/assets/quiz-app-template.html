@@ -1,0 +1,1242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coursewright</title>
+<style>
+  :root{
+    --bg:#f6f5f1; --panel:#ffffff; --ink:#1a1a1a; --muted:#6b6b66; --line:#e3e1da;
+    --accent:#2d5be3; --accent-ink:#ffffff; --good:#1a7f4b; --warn:#b07d10; --bad:#c23a3a;
+    --good-bg:#e5f4ec; --warn-bg:#faf0d8; --bad-bg:#fae5e5; --hover:#f0eee8; --code:#eceae4;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#141414; --panel:#1e1e1e; --ink:#e8e6e1; --muted:#98958e; --line:#32312e;
+      --accent:#6f92ef; --accent-ink:#101318; --good:#4fc384; --warn:#d9a63a; --bad:#e07070;
+      --good-bg:#17281e; --warn-bg:#2b2414; --bad-bg:#2e1a1a; --hover:#262626; --code:#2a2a28;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  a{color:var(--accent)}
+  header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+  header h1{font-size:16px;margin:0;cursor:pointer;white-space:nowrap}
+  nav{display:flex;gap:4px}
+  nav button{border:0;background:none;color:var(--muted);padding:6px 12px;border-radius:8px;font-size:14px}
+  nav button.on{background:var(--hover);color:var(--ink);font-weight:600}
+  header .built{margin-left:auto;color:var(--muted);font-size:12px}
+  main{max-width:860px;margin:0 auto;padding:24px 20px 80px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin:0 0 16px}
+  h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 12px}
+  h3{font-size:16px;margin:22px 0 8px}
+  code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+  button{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:8px 16px;cursor:pointer}
+  button:hover{background:var(--hover)}
+  button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  button.primary:disabled{opacity:.45;cursor:not-allowed}
+  .quizrow{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .quizrow:last-child{border-bottom:0}
+  .quizrow .t{flex:1;min-width:200px}
+  .quizrow .meta{color:var(--muted);font-size:13px}
+  .pill{font-size:12px;padding:2px 10px;border-radius:20px;white-space:nowrap}
+  .pill.ready{background:var(--warn-bg);color:var(--warn)}
+  .pill.taken{background:var(--good-bg);color:var(--good)}
+  .pill.todo{background:var(--code);color:var(--muted)}
+  .mastery{display:flex;flex-wrap:wrap;gap:8px}
+  .mastery span{font-size:13px;padding:4px 12px;border-radius:20px;border:1px solid var(--line)}
+  .mastery .green{background:var(--good-bg);color:var(--good)}
+  .mastery .yellow{background:var(--warn-bg);color:var(--warn)}
+  .mastery .red{background:var(--bad-bg);color:var(--bad)}
+  table.sched{width:100%;border-collapse:collapse;font-size:14px}
+  table.sched td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  table.sched tr:last-child td{border-bottom:0}
+  table.sched .done{color:var(--muted);text-decoration:line-through}
+  table.sched .date{white-space:nowrap;color:var(--muted)}
+  .q{border-top:1px solid var(--line);padding:18px 0 14px}
+  .q .qt{font-weight:600;margin:0 0 10px}
+  .qn{color:var(--muted);font-weight:400;margin-right:6px}
+  .opt{display:flex;gap:10px;align-items:flex-start;padding:7px 10px;border-radius:8px;cursor:pointer;margin:2px 0}
+  .opt:hover{background:var(--hover)}
+  .opt input{margin-top:4px;flex:none;accent-color:var(--accent)}
+  .opt .letter{font-weight:600;color:var(--muted);flex:none}
+  .qextras{display:flex;gap:16px;align-items:center;margin-top:8px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+  .qextras label{display:flex;gap:6px;align-items:center;cursor:pointer}
+  .qextras input[type=checkbox]{accent-color:var(--warn)}
+  .qextras input[type=text]{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px 8px;min-width:220px;flex:1}
+  .submitbar{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);margin:0 -20px;padding:14px 20px;display:flex;align-items:center;gap:14px}
+  .submitbar .count{color:var(--muted);font-size:14px;flex:1}
+  .r-q{border-top:1px solid var(--line);padding:14px 0}
+  .r-q .verdict{font-weight:600}
+  .r-q .verdict.ok{color:var(--good)} .r-q .verdict.no{color:var(--bad)} .r-q .verdict.flag{color:var(--warn)}
+  .r-q .expl{color:var(--muted);font-size:14px;margin-top:6px}
+  .r-q .why{font-size:14px;margin-top:8px;padding:10px 12px;border-left:3px solid var(--accent);background:var(--hover);border-radius:0 8px 8px 0}
+  .bars .brow{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:14px}
+  .bars .lbl{width:220px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bars .track{flex:1;height:10px;background:var(--code);border-radius:6px;overflow:hidden}
+  .bars .fill{height:100%;background:var(--accent);border-radius:6px}
+  .bars .pct{width:88px;text-align:right;color:var(--muted);flex:none}
+  .big{font-size:34px;font-weight:700;margin:2px 0 4px}
+  .exportbox{background:var(--code);border-radius:8px;padding:12px;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all;max-height:180px;overflow:auto;margin:10px 0}
+  .btnrow{display:flex;gap:10px;flex-wrap:wrap}
+  .note-ind{color:var(--warn)}
+  .empty{color:var(--muted);font-style:italic}
+  /* learn */
+  .howto h3{font-size:15px;margin:16px 0 6px;text-transform:none;letter-spacing:0;color:var(--ink)}
+  .howto p{margin:8px 0}
+  .howto ul,.howto ol{margin:6px 0 8px;padding-left:22px}
+  .howto li{margin:3px 0}
+  .howto blockquote{margin:10px 0;padding:10px 14px;border-left:3px solid var(--accent);background:var(--hover);border-radius:0 8px 8px 0}
+  .howto table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
+  .howto th,.howto td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  .howto th{color:var(--muted);font-weight:600}
+  .tldr{padding:12px 14px;border-left:3px solid var(--accent);background:var(--hover);border-radius:0 8px 8px 0;font-size:15px}
+  .concept{border-top:1px solid var(--line);padding:12px 0}
+  .concept:first-of-type{border-top:0}
+  .concept ul{margin:6px 0 0;padding-left:22px}
+  .concept li{margin:3px 0;font-size:15px}
+  .hook{border-top:1px solid var(--line);padding:10px 0}
+  .hook .hq{cursor:pointer;font-weight:600}
+  .hook .hq::before{content:'▸ ';color:var(--accent)}
+  .hook.open .hq::before{content:'▾ '}
+  .hook .ha{display:none;color:var(--muted);margin:6px 0 0 18px;font-size:15px}
+  .hook.open .ha{display:block}
+  .chaprow{display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid var(--line)}
+  .chaprow:last-child{border-bottom:0}
+  .chaprow .t{flex:1}
+  .chaprow .meta{color:var(--muted);font-size:13px}
+  /* flashcards */
+  .fc{min-height:230px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px 24px;cursor:pointer}
+  .fc .term{font-size:26px;font-weight:700}
+  .fc .chap{color:var(--muted);font-size:13px;margin-bottom:14px}
+  .fc .def{font-size:18px;margin-top:16px;max-width:640px}
+  .fc .hint{color:var(--muted);font-size:13px;margin-top:20px}
+  .grades{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  .grades button{min-width:104px;padding:10px 14px}
+  .grades .g-again{color:var(--bad);border-color:var(--bad)}
+  .grades .g-hard{color:var(--warn);border-color:var(--warn)}
+  .grades .g-good{color:var(--good);border-color:var(--good)}
+  .grades .g-easy{color:var(--accent);border-color:var(--accent)}
+  .grades .ivl{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+  .fcmeta{text-align:center;color:var(--muted);font-size:13px;margin-bottom:10px}
+  .deepdive{margin-top:14px;text-align:left;font-size:14px}
+  .vocab-list td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top;font-size:14px}
+  .vocab-list{width:100%;border-collapse:collapse}
+  .vocab-list .vt{font-weight:600;white-space:nowrap}
+  .srs-badge{font-size:11px;padding:1px 8px;border-radius:10px;background:var(--code);color:var(--muted);white-space:nowrap}
+  /* today / confidence / order / prequiz / labs / sync */
+  .todaybtn{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .todaybtn .big{font-size:22px;margin:0}
+  .conf{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .conf button{font-size:12px;padding:3px 10px;border-radius:20px}
+  .conf button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  .fb{margin-top:12px;padding:12px 14px;border-radius:8px;border-left:3px solid var(--line)}
+  .fb.ok{border-color:var(--good);background:var(--good-bg)} .fb.no{border-color:var(--bad);background:var(--bad-bg)}
+  .fb .why{margin-top:8px}
+  textarea.explain{width:100%;font:inherit;font-size:14px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:64px;margin-top:8px;resize:vertical}
+  .order{list-style:none;padding:0;margin:6px 0}
+  .order li{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:4px 0;background:var(--panel);cursor:grab}
+  .order li.drag{opacity:.5}
+  .order li .txt{flex:1}
+  .order li .mv{display:flex;gap:4px}
+  .order li .mv button{padding:2px 8px;font-size:12px}
+  .order li .idx{color:var(--muted);font-weight:600;width:22px}
+  .prog{display:flex;gap:3px;height:6px;margin:8px 0}
+  .prog span{flex:1;border-radius:3px;background:var(--code)} .prog .ok{background:var(--good)} .prog .no{background:var(--bad)} .prog .cur{background:var(--accent)}
+  .stat{display:inline-block;font-size:12px;padding:2px 9px;border-radius:12px;background:var(--code);color:var(--muted);margin-right:6px}
+  .stat.g{background:var(--good-bg);color:var(--good)} .stat.l{background:var(--warn-bg);color:var(--warn)} .stat.s{background:var(--bad-bg);color:var(--bad)}
+  details.hint{margin:6px 0;font-size:14px} details.hint summary{cursor:pointer;color:var(--accent)}
+  .labrow{padding:12px 4px;border-bottom:1px solid var(--line)} .labrow:last-child{border-bottom:0}
+  .labrow .goal{font-size:14px;margin:6px 0}
+  .kbd{font:12px ui-monospace,Menlo,Consolas,monospace;background:var(--code);padding:1px 6px;border-radius:4px}
+  .warnbox{padding:10px 14px;border-radius:8px;background:var(--warn-bg);color:var(--warn);font-size:14px;margin:8px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="home-link"></h1>
+  <nav id="nav"></nav>
+  <span class="built" id="built"></span>
+</header>
+<main id="main"></main>
+<script>
+"use strict";
+const DATA = /*__COURSE_DATA__*/null;
+
+const $ = (s, el) => (el||document).querySelector(s);
+const $$ = (s, el) => Array.from((el||document).querySelectorAll(s));
+const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const md = s => esc(s)
+  .replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')
+  .replace(/\*([^*]+)\*/g,'<i>$1</i>')
+  .replace(/`([^`]+)`/g,'<code>$1</code>');
+const LETTERS = ['a','b','c','d'];
+const LSKEY = q => 'coursewright:'+DATA.course.course+':'+q;
+const store = {
+  get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } },
+  set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} },
+  del(k){ try{ localStorage.removeItem(k); }catch(e){} }
+};
+// One-time key migration: browser state was written under a `tutor:` prefix before the
+// skill was renamed to Coursewright. Copy anything that has not already been migrated.
+(function(){ try{
+  const from = 'tutor:'+DATA.course.course+':', to = 'coursewright:'+DATA.course.course+':';
+  for(const k of Object.keys(localStorage)){
+    if(!k.startsWith(from)) continue;
+    const dest = to + k.slice(from.length);
+    if(localStorage.getItem(dest) === null) localStorage.setItem(dest, localStorage.getItem(k));
+  }
+}catch(e){} })();
+const today = () => { const x = new Date(); return new Date(x.getTime() - x.getTimezoneOffset()*60000).toISOString().slice(0,10); };
+/* what one content unit is called — "Chapter"→Ch, "Level"→Level, "Episode"→Ep … (course.unitName) */
+const UNIT_ABBREV = {chapter:'Ch', episode:'Ep', lecture:'Lec', lesson:'Lesson', section:'Sec', module:'Module', week:'Week', level:'Level', part:'Part'};
+function unitLabel(){
+  const u = (DATA.course.unitName || 'Chapter').trim();
+  return UNIT_ABBREV[u.toLowerCase()] || u;
+}
+const nowIso = () => new Date().toISOString().slice(0,19);
+/* Civil-date arithmetic in UTC. Parsing 'YYYY-MM-DDT00:00:00' (no Z) gives LOCAL midnight, and
+   toISOString() then converts back through UTC — which silently loses a day east of Greenwich. */
+const addDays = (d, n) => new Date(Date.parse(d.slice(0,10)+'T00:00:00Z') + n*86400000).toISOString().slice(0,10);
+const daysBetween = (a, b) => Math.round((Date.parse(b.slice(0,10)+'T00:00:00Z') - Date.parse(a.slice(0,10)+'T00:00:00Z'))/86400000);
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+function shuffle(arr){ for(let i=arr.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]]; } return arr; }
+
+/* ---------- scoring ---------- */
+function isOrder(q){ return q.type==='order'; }
+function answerCorrect(q, a){
+  if(isOrder(q)){ return Array.isArray(a) && a.length===q.items.length && a.every((v,i)=>v===i); }
+  return a===q.answer;
+}
+function grade(quiz, answers, flags){
+  const secs = {}; let rawOk=0, wPts=0, wMax=0;
+  for(const s of quiz.sections) secs[s.id]=[0,0];
+  for(const q of quiz.questions){
+    const w = q.tier===1 ? 2 : 1; wMax += w;
+    secs[q.section][1]++;
+    if(answerCorrect(q, answers[q.n])){ rawOk++; wPts+=w; secs[q.section][0]++; }
+  }
+  const flagged = Object.keys(flags||{}).length;
+  return { raw:[rawOk, quiz.questions.length], weightedPct: Math.round(wPts/wMax*1000)/10, sections:secs, flagged };
+}
+function latestResult(qid){
+  const rs = (DATA.results||[]).filter(r=>r.quiz===qid);
+  return rs.length ? rs[rs.length-1] : null;
+}
+
+/* ---------- FSRS (default parameters, desired retention 0.9) ----------
+   Free Spaced Repetition Scheduler, FSRS-5 formulas with the published default weights.
+   Default weights are near-optimal for a cold start; personal fitting needs thousands of reviews. */
+const W = [0.40255,1.18385,3.173,15.69105,7.1949,0.5345,1.4604,0.0046,1.54575,0.1192,1.01925,1.9395,0.11,0.29605,2.2698,0.2315,2.9898,0.51655,0.6621];
+const FSRS = {
+  DECAY: -0.5, FACTOR: 19/81, R: 0.9,
+  retr(t, s){ return Math.pow(1 + FSRS.FACTOR*t/s, FSRS.DECAY); },
+  interval(s){ return Math.max(1, Math.round(s/FSRS.FACTOR*(Math.pow(FSRS.R, 1/FSRS.DECAY)-1))); },
+  d0(g){ return clamp(W[4] - Math.exp(W[5]*(g-1)) + 1, 1, 10); },
+  /* g: 1 again · 2 hard · 3 good · 4 easy. Returns the new state (does not save). */
+  next(st, g){
+    const t0 = today();
+    let s, d;
+    if(!st || st.s==null){
+      if(st && st.ivl){ // legacy SM-2 card: seed stability from its interval, difficulty from its ease
+        s = Math.max(0.5, st.ivl);
+        // SM-2 ease -> FSRS difficulty: 2.5 (default) maps to 5, 1.3 (hardest) to 9.
+        // Keep it off the 1/10 clamp — at the boundary the (10-D) term vanishes and D stops moving.
+        d = clamp(5 + (2.5 - (st.ease || 2.5)) * (10/3), 1.5, 9.5);
+        const r = FSRS.retr(Math.max(0, daysBetween(st.last||t0, t0)), s);
+        s = g===1 ? Math.min(s, W[11]*Math.pow(d,-W[12])*(Math.pow(s+1,W[13])-1)*Math.exp(W[14]*(1-r)))
+                  : s*(Math.exp(W[8])*(11-d)*Math.pow(s,-W[9])*(Math.exp(W[10]*(1-r))-1)*(g===2?W[15]:1)*(g===4?W[16]:1)+1);
+        const dpL = d + (-W[6]*(g-3))*(10-d)/9;          // migrated cards get the same ΔD update
+        d = clamp(W[7]*FSRS.d0(4) + (1-W[7])*dpL, 1, 10);
+      } else { s = W[g-1]; d = FSRS.d0(g); }
+    } else {
+      const t = Math.max(0, daysBetween(st.last||t0, t0));
+      const r = FSRS.retr(t, st.s);
+      d = st.d;
+      if(t < 1){ s = st.s * Math.exp(W[17]*(g-3+W[18])); if(g===1) s = Math.min(s, st.s); }
+      else if(g===1){ s = Math.min(st.s, W[11]*Math.pow(d,-W[12])*(Math.pow(st.s+1,W[13])-1)*Math.exp(W[14]*(1-r))); }
+      else { s = st.s*(Math.exp(W[8])*(11-d)*Math.pow(st.s,-W[9])*(Math.exp(W[10]*(1-r))-1)*(g===2?W[15]:1)*(g===4?W[16]:1)+1); }
+      const dp = d + (-W[6]*(g-3))*(10-d)/9;
+      d = clamp(W[7]*FSRS.d0(4) + (1-W[7])*dp, 1, 10);
+    }
+    s = clamp(s, 0.1, 36500);
+    const ivl = g===1 ? 0 : FSRS.interval(s);
+    const out = Object.assign({}, st||{}, {s: Math.round(s*1000)/1000, d: Math.round(d*100)/100, ivl, reps:(st&&st.reps||0)+1,
+      lapses:(st&&st.lapses||0)+(g===1?1:0), due: ivl===0 ? t0 : addDays(t0, ivl), last: t0});
+    // successive relearning: graduate after correct answers on 3 distinct days; a miss resets
+    const days = (st && st.days) ? st.days.slice() : [];
+    if(g===1){ out.days = []; out.grad = false; }
+    else { if(days[days.length-1]!==t0) days.push(t0); out.days = days.slice(-5); out.grad = days.length>=3; }
+    return out;
+  },
+  preview(st){ const o={}; for(const [k,g] of [['again',1],['hard',2],['good',3],['easy',4]]) o[k]=FSRS.next(st,g).ivl; return o; }
+};
+
+/* ---------- state stores (browser) + snapshots (disk) ---------- */
+function srsAll(){ return store.get(LSKEY('srs')) || {}; }
+function srsSave(s){ store.set(LSKEY('srs'), s); }
+function qsrsAll(){ return store.get(LSKEY('qsrs')) || {}; }
+function qsrsSave(s){ store.set(LSKEY('qsrs'), s); }
+function snapCards(){ return (DATA.srs && DATA.srs.cards) || {}; }
+function snapItems(){ return (DATA.qsrs && DATA.qsrs.items) || {}; }
+/* merge disk → browser: take a record when we have none or the disk copy was reviewed more recently */
+function restoreMap(snap, local){
+  let n=0;
+  for(const k of Object.keys(snap)){
+    const mine = local[k], theirs = snap[k];
+    if(!mine || (theirs.last||'') > (mine.last||'')){ local[k]=theirs; n++; }
+  }
+  return n;
+}
+function restoreAll(){
+  const s = srsAll(); if(restoreMap(snapCards(), s)) srsSave(s);
+  const q = qsrsAll(); if(restoreMap(snapItems(), q)) qsrsSave(q);
+  const pq = DATA.progress && DATA.progress.prequiz || {};
+  for(const id of Object.keys(pq)){ const k=LSKEY('prequiz:'+id); const mine=store.get(k); if(!mine || (pq[id].date||'')>(mine.date||'')) store.set(k, pq[id]); }
+  const lb = DATA.progress && DATA.progress.labs || {};
+  const labs = store.get(LSKEY('labs'))||{}; let ch=false;
+  for(const id of Object.keys(lb)){ if(!labs[id] || (lb[id].date||'')>(labs[id].date||'')){ labs[id]=lb[id]; ch=true; } }
+  if(ch) store.set(LSKEY('labs'), labs);
+  const sa = DATA.progress && DATA.progress.shortAnswers || {};
+  const saL = store.get(LSKEY('shortAnswers'))||{}; let saC=false;
+  for(const k of Object.keys(sa)){ if(!saL[k] || (sa[k].date||'') > (saL[k].date||'')){ saL[k]=sa[k]; saC=true; } }
+  if(saC) store.set(LSKEY('shortAnswers'), saL);
+  const eb = DATA.progress && DATA.progress.explainBack || {};
+  for(const qid of Object.keys(eb)){
+    const k=LSKEY('explain:'+qid); const mine=store.get(k)||{}; let c=false;
+    for(const n of Object.keys(eb[qid])){
+      const theirs = explainRec(eb[qid][n]), m = mine[n] ? explainRec(mine[n]) : null;
+      if(!m || (theirs.date||'') > (m.date||'')){ mine[n] = theirs; c=true; }
+    }
+    if(c) store.set(k, mine);
+  }
+}
+function dirtyMap(snap, local){ let n=0; for(const k of Object.keys(local)){ const t=snap[k]; if(!t || (local[k].last||'')>(t.last||'')) n++; } return n; }
+function sessionsLocal(){ return store.get(LSKEY('sessions')) || []; }
+function unsyncedSessions(){ const done = new Set(DATA.syncedSessions||[]); return sessionsLocal().filter(s=>!done.has(s.id)); }
+function prequizLocal(){ const o={}; for(const id of Object.keys(DATA.prequiz||{})){ const v=store.get(LSKEY('prequiz:'+id)); if(v) o[id]=v; } return o; }
+function explainRec(v){ return (v && typeof v === 'object') ? v : {text: v||'', date: ''}; }   // back-compat with plain strings
+function explainAll(qid){ const m = store.get(LSKEY('explain:'+qid))||{}; const o={}; for(const k of Object.keys(m)) o[k]=explainRec(m[k]); return o; }
+function explainText(qid, n){ const r = explainAll(qid)[n]; return r ? r.text : ''; }
+function saveExplain(qid, n, text){
+  const k = LSKEY('explain:'+qid); const m = store.get(k)||{};
+  if(text) m[n] = {text: text, date: nowIso()}; else delete m[n];
+  store.set(k, m);
+}
+/* What Claude wrote back about an explanation — never overwritten by a sync. */
+function explainFeedback(qid, n){ const f = (DATA.progress && DATA.progress.explainFeedback) || {}; return (f[qid]||{})[n] || null; }
+function explainLocal(){ const o={}; for(const qid of Object.keys(DATA.quizzes)){ const v=explainAll(qid); if(Object.keys(v).length) o[qid]=v; } return o; }
+/* Quiz attempts finished in the browser but not yet handed to Claude. */
+function attemptsLocal(){
+  const o={};
+  for(const qid of Object.keys(DATA.quizzes)){
+    const sub = store.get(LSKEY(qid+':submitted'));
+    if(sub && !recordedMatches(sub, latestResult(qid))) o[qid]=sub;
+  }
+  return o;
+}
+function dirtyCounts(){
+  const pqB = DATA.progress && DATA.progress.prequiz || {}, lbB = DATA.progress && DATA.progress.labs || {}, ebB = DATA.progress && DATA.progress.explainBack || {};
+  const pq = prequizLocal(); let pqn=0; for(const id of Object.keys(pq)) if(!pqB[id] || (pq[id].date||'')>(pqB[id].date||'')) pqn++;
+  const labs = store.get(LSKEY('labs'))||{}; let lbn=0; for(const id of Object.keys(labs)) if(!lbB[id] || (labs[id].date||'')>(lbB[id].date||'')) lbn++;
+  const eb = explainLocal(); let ebn=0;
+  for(const qid of Object.keys(eb)) for(const n of Object.keys(eb[qid])){
+    const disk = ebB[qid] && ebB[qid][n] ? explainRec(ebB[qid][n]) : null;
+    if(!disk || (eb[qid][n].date||'') > (disk.date||'') || disk.text !== eb[qid][n].text) ebn++;
+  }
+  const saB = (DATA.progress && DATA.progress.shortAnswers) || {}, sa = shortAnswersLocal();
+  let san=0; for(const k of Object.keys(sa)) if(!saB[k] || (sa[k].date||'') > (saB[k].date||'')) san++;
+  return {cards: dirtyMap(snapCards(), srsAll()), items: dirtyMap(snapItems(), qsrsAll()), sessions: unsyncedSessions().length, prequiz: pqn, labs: lbn, explain: ebn, attempts: Object.keys(attemptsLocal()).length, short: san};
+}
+function syncExport(){
+  return JSON.stringify({course: DATA.course.course, kind:'sync', date: nowIso(), srs: srsAll(), qsrs: qsrsAll(),
+    sessions: unsyncedSessions(), prequiz: prequizLocal(), labs: store.get(LSKEY('labs'))||{}, explainBack: explainLocal(),
+    attempts: attemptsLocal(), shortAnswers: shortAnswersLocal()});
+}
+
+/* ---------- vocab cards ---------- */
+const SRS_NEW_PER_SESSION = 20;
+/* Cap a flashcard sitting the way Today caps questions. Without this, the ramp-up phase
+   (many cards still on 1-3 day intervals) piles 200+ due cards into one session and the habit dies. */
+const SRS_MAX_PER_SESSION = 60;
+function vocabCards(){
+  const out = [];
+  for(const chId of Object.keys(DATA.learn||{})){
+    const ch = DATA.learn[chId];
+    for(const v of (ch.vocab||[])) out.push({key: chId+'::'+v.term, ch: chId, chTitle: ch.title, ...v});
+  }
+  return out;
+}
+function srsCounts(){
+  const s = srsAll(); const t = today(); let due=0, fresh=0, later=0;
+  for(const c of vocabCards()){ const st = s[c.key]; if(!st) fresh++; else if(st.due <= t) due++; else later++; }
+  return {due, fresh, later, total: due+fresh+later};
+}
+function srsQueue(){
+  const s = srsAll(); const t = today(); const due=[], fresh=[];
+  for(const c of vocabCards()){ const st = s[c.key]; if(!st) fresh.push(c); else if(st.due <= t) due.push(c); }
+  // oldest-due first so nothing starves, then cap the sitting
+  due.sort((a,b)=> (s[a.key].due < s[b.key].due ? -1 : 1));
+  const takeDue = due.slice(0, SRS_MAX_PER_SESSION);
+  // only introduce new cards if there is room under the cap - otherwise the backlog compounds
+  const room = Math.max(0, SRS_MAX_PER_SESSION - takeDue.length);
+  const takeNew = shuffle(fresh).slice(0, Math.min(SRS_NEW_PER_SESSION, room));
+  return shuffle(takeDue.concat(takeNew));
+}
+function srsGrade(key, g){
+  const s = srsAll(); const st = FSRS.next(s[key], {again:1,hard:2,good:3,easy:4}[g]);
+  s[key]=st; srsSave(s); return st;
+}
+
+/* ---------- question items (Today queue) ---------- */
+const TODAY_NEW = 10, TODAY_MAX = 25, STALE_DAYS = 7;
+/* Comeback mode: after a gap, a full queue is what makes people quit for good. Serve a short
+   win instead (Milkman 2021 — rewarding return after a lapse was the winning arm; Wood & Neal
+   2007 — context stability, not motivation, is what rebuilds a habit). */
+const COMEBACK_GAP = 2, COMEBACK_SIZE = 4;
+const SHORT_PER_SESSION = 2;   // reserved slots for write-it-out items
+function lastActiveDay(){
+  let d = null;
+  const scan = m => { for(const k in m){ const l = m[k] && m[k].last; if(l && (!d || l > d)) d = l; } };
+  scan(qsrsAll()); scan(srsAll());
+  return d;
+}
+function gapDays(){ const l = lastActiveDay(); return l ? daysBetween(l, today()) : 0; }
+function comebackDone(){ return !!store.get(LSKEY('comeback:'+today())); }
+function isComeback(){ const l = lastActiveDay(); return !!l && gapDays() >= COMEBACK_GAP && !comebackDone(); }
+/* ---------- unlocked material ----------
+   Today may only introduce NEW questions from material you have actually been through.
+   Without this gate the daily queue hands you Ch 6 on day one, which is not review — it is
+   cold-reading unread material, and it wrecks both the FSRS signal and your morale.
+   A quiz counts as been-through once you have taken it (recorded on disk by Claude, or
+   submitted locally and not yet synced). The per-quiz button on the dashboard is the manual
+   override for "I read the chapter, I just haven't sat the quiz yet".
+   Items already in the SRS keep coming back regardless of the gate — you have seen those. */
+function unlockOverrides(){ return store.get(LSKEY('unlock')) || {}; }
+function autoUnlocked(qid){
+  if(latestResult(qid)) return true;                       // recorded result
+  if(store.get(LSKEY(qid+':submitted'))) return true;      // taken here, not yet synced
+  const e = (DATA.course.quizzes||[]).find(x=>x.id===qid);
+  return !!(e && e.status==='taken');
+}
+function quizUnlocked(qid){
+  const ov = unlockOverrides();
+  return Object.prototype.hasOwnProperty.call(ov, qid) ? !!ov[qid] : autoUnlocked(qid);
+}
+function setUnlock(qid, val){
+  const ov = unlockOverrides();
+  if(val === autoUnlocked(qid)) delete ov[qid]; else ov[qid] = val;   // keep only real overrides
+  store.set(LSKEY('unlock'), ov);
+}
+function unlockedQuizCount(){ return Object.keys(DATA.quizzes).filter(quizUnlocked).length; }
+function firstQuizId(){ const k = Object.keys(DATA.quizzes); return k.length ? k[0] : null; }
+/* chapter -> its quiz ids; short-answer sets are per chapter, so they inherit that chapter's gate */
+function chapterQuizIds(chId){
+  const ch = (DATA.course.chapters||[]).find(c=>String(c.id)===String(chId));
+  if(!ch || !ch.quiz) return [];
+  return Array.isArray(ch.quiz) ? ch.quiz : [ch.quiz];
+}
+function shortUnlocked(sid){
+  const s = (DATA.short||{})[sid]; if(!s) return false;
+  const qids = chapterQuizIds(s.chapter);
+  return qids.length ? qids.some(quizUnlocked) : true;
+}
+/* The gate applies to reviews too, not just new items: a cold-read Ch 6 question that is now
+   "due" is still unread material. Locked items are parked, not deleted — their SRS state sits
+   there untouched and resumes the day you unlock that quiz. */
+function itemAllowed(it){
+  if(String(it.qid).indexOf('short:')===0) return shortUnlocked(String(it.qid).slice(6));
+  if(quizUnlocked(it.qid)) return true;
+  // Day one of a fresh course: nothing is taken yet, and an empty Today reads as a broken app.
+  return unlockedQuizCount()===0 && it.qid===firstQuizId();
+}
+function gateCounts(){
+  const s = qsrsAll(); const t = today(); let open=0, lockedNew=0, parkedDue=0;
+  for(const it of allQuestions()){
+    const st = s[it.key]; const ok = itemAllowed(it);
+    if(!st){ if(ok) open++; else lockedNew++; continue; }
+    if(!ok && st.due <= t) parkedDue++;
+  }
+  return {open: open, locked: lockedNew, parked: parkedDue};
+}
+function allQuestions(){
+  const out=[];
+  for(const qid of Object.keys(DATA.quizzes)){ const qz = DATA.quizzes[qid]; for(const q of qz.questions) out.push({key: qid+'::'+q.n, qid, q, quiz: qz}); }
+  // Short-answer items: you must PRODUCE the answer, not pick it. Recognition and production
+  // are equivalent for plain retention but production is what transfers to real problems
+  // (Pan & Rickard 2018: transfer d=0.58 with response congruency vs 0.28 without).
+  for(const sid of Object.keys(DATA.short||{})){
+    const s = DATA.short[sid];
+    for(const q of (s.questions||[])) out.push({key: 'short:'+sid+'::'+q.n, qid: 'short:'+sid, q: Object.assign({type:'short', section:'S'}, q), quiz: {title: s.title+' — write it out', sections:[{id:'S',tier:q.tier||1}]}, kind:'short'});
+  }
+  return out;
+}
+function isShort(q){ return q && q.type==='short'; }
+function shortAnswersLocal(){ return store.get(LSKEY('shortAnswers')) || {}; }
+function saveShortAnswer(key, text, selfGrade){
+  const m = shortAnswersLocal();
+  m[key] = {text: text, self: selfGrade, date: nowIso()};
+  store.set(LSKEY('shortAnswers'), m);
+}
+function sectionWeakness(qid, secId){
+  if(String(qid).indexOf('short:')===0) return 0.75;   // production items are worth prioritising
+  const r = latestResult(qid); if(!r || !r.score || !r.score.sections || !r.score.sections[secId]) return 0.5;
+  const [ok,tot] = r.score.sections[secId]; return 1 - ok/Math.max(1,tot);
+}
+function itemStats(){
+  const s = qsrsAll(); const t = today(); const per = {};
+  for(const it of allQuestions()){
+    const p = per[it.qid] || (per[it.qid] = {total:0, fresh:0, learning:0, grad:0, due:0, stale:0, lastOk:null});
+    p.total++;
+    const st = s[it.key];
+    if(!st){ p.fresh++; continue; }
+    if(st.grad) p.grad++; else p.learning++;
+    if(st.due <= t){ p.due++; if(daysBetween(st.due, t) >= STALE_DAYS) p.stale++; }
+    if(st.days && st.days.length){ const d = st.days[st.days.length-1]; if(!p.lastOk || d>p.lastOk) p.lastOk = d; }
+  }
+  return per;
+}
+function todayQueue(){
+  const s = qsrsAll(); const t = today();
+  if(isComeback()){
+    // only things you've had right before: a guaranteed win, no new material.
+    // The unlock gate applies here too — "you already knew this" is false for a question
+    // from a chapter you never read, which is exactly how a comeback session lost its point.
+    const ok = allQuestions().filter(itemAllowed);
+    const known = ok.filter(it=>{ const st=s[it.key]; return st && (st.grad || (st.days||[]).length); });
+    const pool = known.length ? known
+               : (ok.filter(it=>s[it.key]).length ? ok.filter(it=>s[it.key])
+               : ok.filter(it=>!s[it.key]));   // nothing seen in unlocked material yet: a few new ones
+    shuffle(pool);
+    return pool.slice(0, COMEBACK_SIZE);
+  }
+  const due=[], fresh=[];
+  for(const it of allQuestions()){
+    const st = s[it.key];
+    if(!itemAllowed(it)) continue;                        // locked chapter: parked, state kept
+    if(!st) fresh.push(it); else if(st.due <= t) due.push(it);
+  }
+  // most overdue first, then trim
+  due.sort((a,b)=> (s[a.key].due < s[b.key].due ? -1 : 1));
+  const takeDue = due.slice(0, TODAY_MAX);
+  // Reserve slots for written answers. They are the highest-transfer items and would otherwise
+  // lose the round-robin every day (one short-answer set vs ten quiz banks).
+  const isS = it => String(it.qid).indexOf('short:')===0;
+  const shortDue = due.filter(isS), shortFresh = fresh.filter(isS);
+  shuffle(shortFresh);
+  const shortPick = shortDue.slice(0, SHORT_PER_SESSION);
+  for(const it of shortFresh){ if(shortPick.length >= SHORT_PER_SESSION) break; shortPick.push(it); }
+  const picked = new Set(shortPick.map(it=>it.key));
+  const takeDue2 = takeDue.filter(it=>!picked.has(it.key));
+
+  // new items: weight toward weak sections; round-robin over quizzes so one chapter can't hog the day
+  const byQuiz = {};
+  for(const it of fresh){ (byQuiz[it.qid] = byQuiz[it.qid]||[]).push(it); }
+  for(const qid of Object.keys(byQuiz)){
+    const arr = byQuiz[qid];
+    arr.forEach(it=>{ it.w = sectionWeakness(qid, it.q.section) + (it.q.tier===1?0.25:0) + Math.random()*0.3; });
+    arr.sort((a,b)=>b.w-a.w);
+  }
+  for(const k of Object.keys(byQuiz)){ byQuiz[k] = byQuiz[k].filter(it=>!picked.has(it.key)); if(!byQuiz[k].length) delete byQuiz[k]; }
+  const takeNew = []; const qids = Object.keys(byQuiz);
+  const room = Math.min(TODAY_NEW, Math.max(0, TODAY_MAX - takeDue2.length - shortPick.length));
+  let i=0; while(takeNew.length < room && qids.some(q=>byQuiz[q].length)){ const q = qids[i%qids.length]; i++; if(byQuiz[q].length) takeNew.push(byQuiz[q].shift()); }
+  return shuffle(shortPick.concat(takeDue2, takeNew));
+}
+function gradeItem(key, correct, conf){
+  const s = qsrsAll();
+  const g = !correct ? 1 : (conf===1 ? 2 : conf===3 ? 4 : 3);
+  const st = FSRS.next(s[key], g); s[key]=st; qsrsSave(s); return st;
+}
+function logSession(sess){ const all = sessionsLocal(); all.push(sess); store.set(LSKEY('sessions'), all.slice(-60)); }
+
+/* ---------- shared question renderers ---------- */
+function renderOptions(q, name, selected){
+  let h='';
+  q.options.forEach((opt,i)=>{
+    const L = LETTERS[i]; const sel = selected===L ? ' checked' : '';
+    h += '<label class="opt"><input type="radio" name="'+name+'" value="'+L+'"'+sel+'><span class="letter">'+L+')</span><span>'+md(opt)+'</span></label>';
+  });
+  return h;
+}
+function renderOrder(q, id, order){
+  // order: array of item indices in the displayed order
+  let h = '<div style="color:var(--muted);font-size:13px;margin:4px 0 6px">Put these in the correct order (drag, or use ▲▼):</div><ol class="order" id="'+id+'">';
+  order.forEach((idx,pos)=>{
+    h += '<li draggable="true" data-idx="'+idx+'"><span class="idx">'+(pos+1)+'.</span><span class="txt">'+md(q.items[idx])+'</span>'
+       + '<span class="mv"><button type="button" data-mv="-1" title="move up">▲</button><button type="button" data-mv="1" title="move down">▼</button></span></li>';
+  });
+  return h+'</ol>';
+}
+function readOrder(id){ return $$('#'+id+' li').map(li=>+li.getAttribute('data-idx')); }
+function wireOrder(id, onChange){
+  const ol = $('#'+id); if(!ol) return;
+  const renumber = ()=>{ $$('li', ol).forEach((li,i)=>{ $('.idx', li).textContent=(i+1)+'.'; }); if(onChange) onChange(readOrder(id)); };
+  $$('li', ol).forEach(li=>{
+    $$('[data-mv]', li).forEach(b=>{ b.onclick = (e)=>{ e.preventDefault(); const d=+b.getAttribute('data-mv'); const sib = d<0 ? li.previousElementSibling : li.nextElementSibling; if(!sib) return; if(d<0) ol.insertBefore(li, sib); else ol.insertBefore(sib, li); renumber(); }; });
+    li.addEventListener('dragstart', e=>{ li.classList.add('drag'); e.dataTransfer.effectAllowed='move'; ol._drag = li; });
+    li.addEventListener('dragend', ()=>{ li.classList.remove('drag'); renumber(); });
+    li.addEventListener('dragover', e=>{ e.preventDefault(); const d = ol._drag; if(!d || d===li) return; const r = li.getBoundingClientRect(); const after = (e.clientY - r.top) > r.height/2; ol.insertBefore(d, after ? li.nextSibling : li); });
+  });
+}
+function renderConf(n, cur){
+  return '<div class="conf"><span style="font-size:12px;color:var(--muted)">confidence:</span>'
+    + [[1,'guess'],[2,'fairly sure'],[3,'certain']].map(([v,l])=>'<button type="button" data-conf="'+v+'" data-n="'+n+'" class="'+(cur===v?'on':'')+'">'+l+'</button>').join('')+'</div>';
+}
+function correctText(q){ return isOrder(q) ? q.items.map((it,i)=>(i+1)+'. '+it).join(' → ') : q.answer+') '+q.options[LETTERS.indexOf(q.answer)]; }
+function fmtAnswer(q, a){ if(a==null) return '—'; if(isOrder(q)) return a.map(i=>q.items[i]).join(' → '); return a; }
+
+/* ---------- views: dashboard ---------- */
+function viewDashboard(){
+  const c = DATA.course;
+  const qids = Object.keys(DATA.quizzes);
+  const taken = qids.filter(id=>latestResult(id));
+  let h = '';
+  const howto = DATA.howto||[];
+  const st = itemStats(); let due=0, fresh=0, grad=0, learning=0, stale=0, total=0;
+  for(const k of Object.keys(st)){ due+=st[k].due; fresh+=st[k].fresh; grad+=st[k].grad; learning+=st[k].learning; stale+=st[k].stale; total+=st[k].total; }
+  const sc = srsCounts();
+  const fg = gateCounts();
+  const cb = isComeback();
+  h += '<div class="card"><div class="todaybtn"><button class="primary" data-go="today" style="font-size:17px;padding:12px 22px">▶ '+(cb?'Comeback session':'Today\'s session')+'</button>'
+     + '<div><div class="big" style="font-size:20px">'+(cb ? 'Back after '+gapDays()+' days — '+COMEBACK_SIZE+' easy questions, that\'s it'
+        : due+' due · '+Math.min(TODAY_NEW, fg.open, Math.max(0,TODAY_MAX-due))+' new questions · '+sc.due+' cards due')+'</div>'
+     + '<div class="meta" style="color:var(--muted);font-size:13px">'+grad+' of '+total+' questions graduated (3 correct days) · '+learning+' learning · '+fg.open+' unseen and unlocked'
+     + (fg.locked? ' · '+fg.locked+' locked (quiz not taken yet)':'')
+     + (fg.parked? ' · '+fg.parked+' reviews parked in locked chapters':'')
+     + (stale? ' · <b style="color:var(--bad)">'+stale+' going stale (overdue ≥'+STALE_DAYS+'d)</b>':'')+'</div></div></div></div>';
+  const rit = c.ritual;
+  if(rit && rit.cue){
+    h += '<div class="card"><h2>Your cue</h2><div style="font-size:16px">'+md(rit.cue)+'</div>'
+       + '<div class="meta" style="color:var(--muted);font-size:13px;margin-top:6px">A fixed cue and a fixed, small session is what makes this a habit — not motivation.</div></div>';
+  }
+  if(howto.length){
+    h += '<div class="card howto"><h2>'+esc(howto[0].title)+'</h2>'+howto[0].html
+       + '<div class="btnrow" style="margin-top:10px"><button data-go="howto">Full guide: how to study with this app</button></div></div>';
+  }
+
+  const dc = dirtyCounts(); const dsum = dc.cards+dc.items+dc.sessions+dc.prequiz+dc.labs+dc.explain+dc.attempts+dc.short;
+  if(dsum){
+    h += '<div class="card"><h2>Sync to Claude — progress not yet on disk</h2>'
+       + '<div class="meta" style="font-size:14px;margin-bottom:8px">'+[dc.attempts&&dc.attempts+' finished quiz attempts', dc.short&&dc.short+' written answers to check', dc.items&&dc.items+' question reviews', dc.cards&&dc.cards+' flashcards', dc.sessions&&dc.sessions+' sessions', dc.prequiz&&dc.prequiz+' prequizzes', dc.labs&&dc.labs+' lab updates', dc.explain&&dc.explain+' explanations'].filter(Boolean).join(' · ')
+       + '. Everything lives only in this browser until you sync it.</div>'
+       + '<div class="exportbox" id="syncexport">'+esc(syncExport())+'</div>'
+       + '<div class="btnrow"><button class="primary" id="synccopy">Copy for Claude</button><button id="syncdl">Download sync file</button></div>'
+       + '<div style="color:var(--muted);font-size:13px;margin-top:8px">Paste it to Claude and say <b>"save my progress"</b>. It merges — newer local work always wins.</div></div>';
+  }
+
+  h += '<div class="card"><h2>Progress</h2>';
+  const chs = c.chapters||[];
+  if(chs.length){
+    h += '<div style="margin-bottom:8px">'+chs.map(ch=>{
+      const cls = ch.status==='quizzed'?'taken':(ch.status==='ingested'?'ready':'todo');
+      return '<span class="pill '+cls+'" title="'+esc(ch.title||ch.status)+'">'+esc(unitLabel())+' '+esc(ch.id)+'</span>';
+    }).join(' ')+'</div>';
+  }
+  h += '<div class="meta" style="color:var(--muted);font-size:14px">'+taken.length+' of '+qids.length+' quizzes taken · '+sc.total+' flashcards ('+sc.due+' due, '+sc.fresh+' new)</div></div>';
+
+  h += '<div class="card"><h2>Quizzes</h2>';
+  if(fg.locked || fg.parked) h += '<div class="meta" style="color:var(--muted);font-size:13px;margin-bottom:8px">'
+     + '<b>Today only pulls new questions from unlocked quizzes</b> — material you have already been through. '
+     + 'A quiz unlocks when you take it, and locked chapters keep their progress — nothing is lost, it just waits. '
+     + 'Read a chapter but not ready to sit its full quiz? Unlock it by hand below.</div>';
+  if(!qids.length) h += '<div class="empty">No quizzes yet.</div>';
+  for(const id of qids){
+    const q = DATA.quizzes[id]; const res = latestResult(id); const draft = store.get(LSKEY(id+':draft')); const s = st[id]||{};
+    const localSub = store.get(LSKEY(id+':submitted'));
+    const unrecorded = localSub && !recordedMatches(localSub, res);
+    h += '<div class="quizrow"><div class="t"><b>'+md(q.title)+'</b><div class="meta">'+q.questions.length+' questions'
+      + (res && res.score ? ' · last: '+res.score.raw[0]+'/'+res.score.raw[1]+' raw, '+res.score.weightedPct+'% weighted ('+esc(res.date)+')' : '')
+      + (draft && !res ? ' · draft in progress' : '') + '</div>'
+      + '<div style="margin-top:4px"><span class="stat g">'+(s.grad||0)+' graduated</span><span class="stat l">'+(s.learning||0)+' learning</span><span class="stat">'+(s.fresh||0)+' unseen</span>'
+      + (s.stale? '<span class="stat s">'+s.stale+' stale</span>':'') + (s.lastOk? '<span class="stat">last correct '+daysBetween(s.lastOk, today())+'d ago</span>':'')+'</div></div>'
+      + (unrecorded ? '<span class="pill ready" title="submitted but not yet given to Claude">not recorded</span>'
+                    : '<span class="pill '+(res?'taken':'ready')+'">'+(res?'taken':'ready')+'</span>')
+      + '<button data-unlock="'+id+'" data-val="'+(quizUnlocked(id)?'0':'1')+'" title="'
+        + (quizUnlocked(id)?'Feeding new questions into Today — click to hold it back'
+                          : 'Held back from Today — click if you have read this chapter')+'">'
+        + (quizUnlocked(id)?'✓ in Today':'🔒 locked')+'</button>'
+      + '<button class="primary" data-go="quiz/'+id+'">'+(res||localSub?'Retake':(draft?'Continue':'Start'))+'</button>'
+      + (res||localSub ? '<button'+(unrecorded?' class="primary"':'')+' data-go="review/'+id+'">Review</button>':'')
+      + '</div>';
+  }
+  h += '</div>';
+
+  // chapters: prequiz + labs
+  const pqs = DATA.prequiz||{}, labs = DATA.labs||{};
+  if(Object.keys(pqs).length || Object.keys(labs).length){
+    h += '<div class="card"><h2>Before reading · after reading</h2><div class="meta" style="color:var(--muted);font-size:13px;margin-bottom:6px">Prequiz a chapter <i>before</i> you read it (you\'ll mostly miss — that\'s the point). A chapter is done when its lab runs, not when its quiz is passed.</div>';
+    const labState = store.get(LSKEY('labs'))||{};
+    const keys = Array.from(new Set([...Object.keys(pqs), ...Object.keys(labs)]));
+    keys.sort((a,b)=>{ const ca=(pqs[a]||labs[a]).chapter, cb=(pqs[b]||labs[b]).chapter; return String(ca).localeCompare(String(cb), undefined, {numeric:true}); });
+    for(const k of keys){
+      const pq = pqs[k], lab = labs[k]; const title = (pq&&pq.title)||(lab&&(unitLabel()+' '+lab.chapter+' — '+lab.title));
+      const pqr = store.get(LSKEY('prequiz:'+k));
+      const lst = (labState[k]&&labState[k].status) || (lab&&lab.status) || 'pending';
+      h += '<div class="labrow"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="flex:1">'+md(title)+'</b>'
+         + (pq ? '<button data-go="prequiz/'+k+'" '+(pqr?'':'class="primary"')+'>'+(pqr? 'Prequiz: '+pqr.hits+'/'+pqr.total+' ('+esc(pqr.date.slice(0,10))+')' : 'Prequiz (before reading)')+'</button>':'')
+         + (lab ? '<span class="pill '+(lst==='done'?'taken':'ready')+'">lab '+esc(lst)+'</span>':'')+'</div>';
+      if(lab){
+        h += '<div class="goal"><b>Lab — '+md(lab.title)+'</b> <span class="meta">~'+esc(lab.estimatedMinutes||30)+' min</span><br>'+md(lab.goal)+'</div>'
+           + '<div class="meta" style="font-size:13px"><b>Check:</b> '+md(lab.check)+'</div>'
+           + (function(){
+               // Worked examples help novices and actively hurt experts (expertise reversal), so the
+               // starting rung depends on how the chapter is going: red → worked, yellow → partial, green → solo.
+               const heat = labHeat(lab.chapter);
+               const start = heat==='red' ? 0 : heat==='yellow' ? 1 : (lab.hints||[]).length;
+               const names = ['worked example','partial solution','nudge'];
+               return (lab.hints||[]).map((ht,i)=>{
+                 const locked = i < start;
+                 const label = 'Hint '+(i+1)+' ('+(names[i]||'hint')+')'+(locked?' — you know this chapter; try without it first':'');
+                 return '<details class="hint"'+(locked?' data-locked="1"':'')+'><summary>'+esc(label)+'</summary><div>'+md(ht)+'</div></details>';
+               }).join('');
+             })()
+           + '<div class="btnrow" style="margin-top:6px"><button data-lab="'+k+'" data-status="'+(lst==='done'?'pending':'done')+'">'+(lst==='done'?'Reopen lab':'Mark lab done')+'</button></div>';
+      }
+      h += '</div>';
+    }
+    h += '</div>';
+  }
+
+  const lids = Object.keys(DATA.learn||{});
+  if(lids.length){
+    h += '<div class="card"><h2>Learn</h2>';
+    for(const id of lids){
+      const ch = DATA.learn[id];
+      h += '<div class="chaprow"><div class="t"><b>'+md(ch.title)+'</b><div class="meta">'
+        + ch.sections.length+' topics · '+ch.sections.reduce((a,s)=>a+s.cards.length,0)+' concepts · '
+        + ch.hooks.length+' self-test questions · '+ch.vocab.length+' terms</div></div>'
+        + '<button data-go="learn/'+id+'">Open</button></div>';
+    }
+    h += '</div>';
+  }
+
+  const m = DATA.mastery||{};
+  h += '<div class="card"><h2>Mastery (Claude-assessed clusters)</h2>';
+  const mk = Object.keys(m);
+  h += mk.length ? '<div class="mastery">'+mk.map(k=>'<span class="'+esc(m[k])+'">'+({green:'🟢',yellow:'🟡',red:'🔴'}[m[k]]||'')+' '+esc(k)+'</span>').join('')+'</div>'
+                 : '<div class="empty">No mastery data yet — take a quiz.</div>';
+  h += '</div>';
+
+  const sch = c.schedule||[];
+  h += '<div class="card"><h2>Schedule</h2>';
+  h += sch.length ? '<table class="sched">'+sch.map(s=>'<tr class="'+(s.status==='done'?'done':'')+'"><td class="date">'+esc(s.date)+'</td><td>'+md(s.task)+'</td><td class="date">'+esc(s.status)+'</td></tr>').join('')+'</table>'
+                  : '<div class="empty">No schedule yet.</div>';
+  h += '</div>';
+  return h;
+}
+/* Roughly how a chapter is going, for the lab scaffolding: its mastery colours, else its question stats. */
+function labHeat(chapterId){
+  const m = DATA.mastery||{};
+  const vals = Object.keys(m).map(k=>m[k]);
+  const st = itemStats(); let grad=0, tot=0;
+  for(const qid of Object.keys(st)){
+    const q = DATA.quizzes[qid];
+    if(q && String(q.chapters||'').indexOf(String(chapterId))>=0){ grad += st[qid].grad; tot += st[qid].total; }
+  }
+  if(tot && grad/tot >= 0.5) return 'green';
+  if(tot && grad/tot >= 0.2) return 'yellow';
+  if(vals.length && vals.every(v=>v==='green')) return 'green';
+  return 'red';
+}
+function wireDashboard(){
+  $$('details.hint[data-locked]').forEach(d=>{
+    d.addEventListener('toggle', ()=>{
+      if(d.open && !d.dataset.confirmed){
+        if(confirm('You are doing well on this chapter — a worked solution is likely to slow you down here.\n\nOpen it anyway?')) d.dataset.confirmed='1';
+        else d.open = false;
+      }
+    });
+  });
+  $$('[data-unlock]').forEach(b=>{ b.onclick = ()=>{ setUnlock(b.getAttribute('data-unlock'), b.getAttribute('data-val')==='1'); render(); }; });
+  $$('[data-lab]').forEach(b=>{ b.onclick = ()=>{ const labs = store.get(LSKEY('labs'))||{}; labs[b.getAttribute('data-lab')] = {status: b.getAttribute('data-status'), date: nowIso()}; store.set(LSKEY('labs'), labs); render(); }; });
+}
+
+/* ---------- today ---------- */
+let tq = null, tIdx = 0, tPhase = 'answer', tSel = null, tConf = 2, tOrder = null, tLog = null, tStart = null, tRetest = false;
+/* Persist the in-flight session: navigating to the dashboard mid-queue used to discard every
+   answer, confidence rating and explain-back typed so far (the qsrs grades survived, the
+   session log did not). Saved on every Check/Next, cleared when the session is logged. */
+const TKEY = () => LSKEY('today:open');
+function todaySave(){
+  if(!tq) return;
+  store.set(TKEY(), {date: today(), build: DATA.builtAt, keys: tq.map(it=>it.key), i: tIdx, log: tLog, start: tStart});
+}
+function todayResume(){
+  const s = store.get(TKEY());
+  if(!s || s.date !== today() || !Array.isArray(s.keys) || !s.keys.length) return false;
+  if(s.build !== DATA.builtAt) return false;   // app rebuilt (selection rules may have changed) — build a fresh queue
+  const byKey = {}; for(const it of allQuestions()) byKey[it.key] = it;
+  const items = s.keys.map(k=>byKey[k]).filter(Boolean);
+  if(items.length !== s.keys.length) return false;   // quiz bank changed under us — start fresh
+  tq = items; tIdx = Math.min(s.i||0, items.length); tLog = s.log||[]; tStart = s.start || nowIso();
+  tPhase = 'answer'; tSel = null; tConf = 2; tOrder = null;
+  return true;
+}
+function viewToday(){
+  if(!tq && !todayResume()){ tq = todayQueue(); tIdx = 0; tPhase='answer'; tSel=null; tConf=2; tLog=[]; tStart = nowIso(); todaySave(); }
+  if(!tq.length){ tq=null; return '<div class="card fc" style="cursor:default"><div class="term">Nothing due</div><div class="def">'+(gateCounts().locked? 'Nothing unlocked is due — the rest belongs to quizzes you haven\'t taken yet, so Today is holding it back. Read the next chapter and take its quiz (or unlock it on the dashboard).' : 'No questions are due and none are unseen. Do the flashcards, a lab, or read the next chapter.')+'</div><div class="hint" style="margin-top:22px"><button data-go="vocab" class="primary">Flashcards</button> <button data-go="">Dashboard</button></div></div>'; }
+  if(tIdx >= tq.length){
+    const ok = tLog.filter(x=>x.correct).length; const cw = tLog.filter(x=>!x.correct && x.confidence===3).length;
+    const sess = {id: 'today-'+tStart.replace(/[-:T]/g,''), kind:'today', start: tStart, end: nowIso(), items: tLog};
+    if(!tLog._logged){ logSession(sess); tLog._logged = true; store.del(TKEY()); if(isComeback()) store.set(LSKEY('comeback:'+today()), 1); }
+    const missed = tLog.map((x,i)=>({x,i})).filter(o=>!o.x.correct);
+    let h = '<div class="card"><h2>Session done</h2><div class="big">'+ok+' / '+tLog.length+'</div>'
+      + '<div style="color:var(--muted)">'+(cw? '<b class="note-ind">'+cw+' confident-and-wrong</b> — those are the broken-model items; their explanations matter most. ':'')
+      + 'Misses come back tomorrow; correct items return when they\'re about to be forgotten.</div>'
+      + '<div class="btnrow" style="margin-top:12px">'
+      + (missed.length && !tRetest ? '<button class="primary" id="tretest">Re-test the '+missed.length+' you missed</button>' : '')
+      + '<button'+(missed.length && !tRetest ? '' : ' class="primary"')+' data-go="">Dashboard → sync to Claude</button><button data-go="vocab">Flashcards</button></div>'
+      + (missed.length && !tRetest ? '<div class="meta" style="color:var(--muted);font-size:13px;margin-top:8px">One more attempt at just those, no explanations up front. It costs ninety seconds and it is a second retrieval, which is worth more than re-reading the answers.</div>' : '')
+      + '</div>';
+    if(tLog.some(x=>!x.correct)){
+      h += '<div class="card"><h2>Misses — read the why, then say it back</h2>';
+      for(const x of tLog.filter(x=>!x.correct)){ const q = DATA.quizzes[x.quiz].questions.find(q=>q.n===x.n);
+        h += '<div class="r-q"><p class="qt"><span class="qn">'+esc(DATA.quizzes[x.quiz].title)+' · Q'+x.n+'</span></p><div>'+md(q.q)+'</div><div class="expl"><b>Correct:</b> '+md(correctText(q))+'</div>'+(q.explain?'<div class="why">💡 '+md(q.explain)+'</div>':'')+'</div>'; }
+      h += '</div>';
+    }
+    tq = null;
+    return h;
+  }
+  const it = tq[tIdx]; const q = it.q; const st = qsrsAll()[it.key];
+  let h = '';
+  if(isComeback()) h += '<div class="warnbox" style="max-width:860px;margin:0 auto 10px">Welcome back — it\'s been '+gapDays()+' days. This is a short comeback session: '+tq.length+' questions you already knew, nothing new. Finishing it is the whole goal today.</div>';
+  h += '<div class="fcmeta">'+(tIdx+1)+' / '+tq.length+' · '+esc(it.quiz.title)+(st? (st.grad?' · graduated':' · '+((st.days||[]).length)+'/3 correct days') : ' · <b>new</b>')+'</div>';
+  h += '<div class="prog">'+tq.map((_,i)=> '<span class="'+(i<tIdx ? (tLog[i].correct?'ok':'no') : i===tIdx?'cur':'')+'"></span>').join('')+'</div>';
+  h += '<div class="card"><div class="q" style="border-top:0;padding-top:4px"><p class="qt">'+md(q.q)+'</p>';
+  if(tPhase==='answer'){
+    if(isShort(q)){
+      h += '<div class="meta" style="color:var(--muted);font-size:13px;margin:2px 0 6px">Write it out from memory — no options. Claude checks it against the rubric when you sync.</div>'
+         + '<textarea class="explain" id="tshort" style="min-height:110px" placeholder="Your answer…">'+esc((shortAnswersLocal()[it.key]||{}).text||'')+'</textarea>';
+    }
+    else if(isOrder(q)){ if(!tOrder) tOrder = shuffle(q.items.map((_,i)=>i)); h += renderOrder(q, 'torder', tOrder); }
+    else h += renderOptions(q, 'tq', tSel);
+    h += '<div class="qextras" style="justify-content:space-between">'+renderConf('t', tConf)+'<button class="primary" id="tcheck" '+(isShort(q)||isOrder(q)||tSel?'':'disabled')+'>'+(isShort(q)?'Show the rubric':'Check')+'</button></div>';
+    h += '<div class="meta" style="color:var(--muted);font-size:12px;margin-top:6px">keys: <span class="kbd">a</span>–<span class="kbd">d</span> pick · <span class="kbd">1</span>–<span class="kbd">3</span> confidence · <span class="kbd">Enter</span> check / next</div>';
+  } else if(isShort(q)){
+    const x = tLog[tIdx] || {};
+    h += '<div class="expl"><b>What you wrote:</b> '+esc(x.answer||'—')+'</div>'
+       + '<div class="fb" style="border-color:var(--accent);background:var(--hover)"><b>It should cover:</b><ul>'
+       + (q.rubric||[]).map(r=>'<li>'+md(r)+'</li>').join('')+'</ul>'
+       + (q.explain? '<div class="why">💡 '+md(q.explain)+'</div>':'')
+       + '<div class="meta" style="color:var(--muted);font-size:13px;margin-top:8px">Score yourself against the points above — Claude re-checks it on sync.</div>'
+       + '<div class="grades" style="margin-top:10px"><button class="g-again" data-sg="miss">Missed it</button><button class="g-hard" data-sg="partial">Some points</button><button class="g-good" data-sg="hit">All of them</button></div></div>';
+  } else {
+    const x = tLog[tIdx];
+    if(isOrder(q)) h += '<div class="expl">Your order: '+md(fmtAnswer(q, x.answer))+'</div>';
+    else h += renderOptions(q, 'tq', x.answer).replace('<input type="radio"','<input disabled type="radio"').split('<input type="radio"').join('<input disabled type="radio"');
+    h += '<div class="fb '+(x.correct?'ok':'no')+'"><b>'+(x.correct? '✓ Correct' : '✗ Not quite')+'</b>'
+       + (x.correct? '' : ' — correct: <b>'+md(correctText(q))+'</b>')
+       + (!x.correct && x.confidence===3 ? '<div class="warnbox">You were certain and wrong. This is a broken model, not a gap — read the why twice and restate it below.</div>':'')
+       + (q.explain? '<div class="why">💡 '+md(q.explain)+'</div>':'')
+       + (x.correct ? '' : '<textarea class="explain" id="texplain" placeholder="In your own words: why is the correct answer right? (goes to Claude)">'+esc(x.explainBack||'')+'</textarea>')
+       + '<div class="btnrow" style="margin-top:10px"><button class="primary" id="tnext">Next →</button></div></div>';
+  }
+  h += '</div></div>';
+  return h;
+}
+function wireToday(){
+  const it = tq && tq[tIdx]; if(!it) return;
+  $$('[data-conf]').forEach(b=>{ b.onclick=()=>{ tConf=+b.getAttribute('data-conf'); $$('[data-conf]').forEach(x=>x.classList.toggle('on', +x.getAttribute('data-conf')===tConf)); }; });
+  $$('input[name=tq]').forEach(r=>{ r.onchange=()=>{ tSel=r.value; const c=$('#tcheck'); if(c) c.disabled=false; }; });
+  wireOrder('torder', o=>{ tOrder=o; });
+  $$('[data-sg]').forEach(b=>{
+    b.onclick = ()=>{
+      const g = b.getAttribute('data-sg');
+      const correct = g!=='miss';
+      if(!tRetest) gradeItem(it.key, correct, g==='hit' ? 3 : g==='partial' ? 1 : tConf);
+      saveShortAnswer(it.key, (tLog[tIdx]||{}).answer||'', g);
+      tLog[tIdx] = Object.assign({}, tLog[tIdx], {correct: correct, self: g});
+      todaySave();
+      tIdx++; tPhase='answer'; tSel=null; tConf=2; tOrder=null; render();
+    };
+  });
+  const chk = $('#tcheck'); if(chk) chk.onclick = ()=>{
+    const q = it.q;
+    if(isShort(q)){
+      const ta = $('#tshort'); const txt = ta ? ta.value.trim() : '';
+      tLog[tIdx] = {quiz: it.qid, n: q.n, answer: txt, correct: false, confidence: tConf, at: nowIso(), short: true};
+      saveShortAnswer(it.key, txt, null);
+      todaySave(); tPhase='feedback'; render(); return;
+    }
+    const a = isOrder(q) ? readOrder('torder') : tSel; if(a==null) return;
+    const correct = answerCorrect(q, a);
+    if(!tRetest) gradeItem(it.key, correct, tConf);   // a same-session re-test is extra practice, not a new review
+    tLog[tIdx] = {quiz: it.qid, n: q.n, answer: a, correct, confidence: tConf, at: nowIso()};
+    todaySave();
+    tPhase='feedback'; render();
+  };
+  const rt = $('#tretest');
+  if(rt) rt.onclick = ()=>{
+    const keys = new Set(tLog.filter(x=>!x.correct).map(x=>x.quiz+'::'+x.n));
+    const items = tq.filter(it=>keys.has(it.key));
+    if(!items.length) return;
+    tq = items; tIdx = 0; tPhase='answer'; tSel=null; tConf=2; tOrder=null; tLog=[]; tRetest=true; todaySave(); render();
+  };
+  const nx = $('#tnext'); if(nx) nx.onclick = ()=>{
+    const ta = $('#texplain'); if(ta && ta.value.trim()){ tLog[tIdx].explainBack = ta.value.trim(); saveExplain(it.qid, it.q.n, ta.value.trim()); }
+    tIdx++; tPhase='answer'; tSel=null; tConf=2; tOrder=null; todaySave(); render();
+  };
+}
+document.addEventListener('keydown', e=>{
+  if(!location.hash.startsWith('#today') || !tq) return;
+  if(e.target && e.target.tagName==='TEXTAREA') return;
+  if(tPhase==='answer'){
+    const li = ['KeyA','KeyB','KeyC','KeyD'].indexOf(e.code);
+    if(li>=0){ const r=$('input[name=tq][value='+LETTERS[li]+']'); if(r){ r.checked=true; r.onchange(); } }
+    const cm = {Digit1:1,Digit2:2,Digit3:3}[e.code]; if(cm){ const b=$('[data-conf="'+cm+'"]'); if(b) b.click(); }
+    if(e.code==='Enter'){ const c=$('#tcheck'); if(c && !c.disabled) c.click(); }
+  } else if(e.code==='Enter'){ const n=$('#tnext'); if(n) n.click(); }
+});
+
+/* ---------- prequiz ---------- */
+let pqIdx = 0, pqRevealed = false, pqRes = null;
+function viewPrequiz(id){
+  const pq = DATA.prequiz && DATA.prequiz[id]; if(!pq) return '<div class="card">No prequiz for '+esc(id)+'</div>';
+  if(!pqRes || pqRes.id!==id){ pqRes = {id, grades:{}, typed:{}}; pqIdx=0; pqRevealed=false; }
+  const qs = pq.questions;
+  if(pqIdx >= qs.length){
+    const hits = Object.values(pqRes.grades).filter(g=>g==='hit').length, part = Object.values(pqRes.grades).filter(g=>g==='partial').length;
+    const rec = {date: nowIso(), total: qs.length, hits, partial: part, grades: pqRes.grades, typed: pqRes.typed};
+    store.set(LSKEY('prequiz:'+id), rec); pqRes = null;
+    return '<div class="card"><h2>Prequiz — '+md(pq.title)+'</h2><div class="big">'+hits+' / '+qs.length+'</div><div style="color:var(--muted)">'+part+' partial. Expected: low. Now read the chapter — you\'ll notice these '+(qs.length-hits)+' ideas when they come up, and that noticing is what the prequiz buys. Then say <b>"I read chapter '+esc(pq.chapter)+'"</b>.</div>'
+      + '<div class="btnrow" style="margin-top:12px"><button class="primary" data-go="">Dashboard → sync</button></div></div>';
+  }
+  const q = qs[pqIdx];
+  let h = '<div class="fcmeta">Prequiz · '+esc(pq.title)+' · '+(pqIdx+1)+' / '+qs.length+'</div>'
+    + '<div class="card"><div class="warnbox" style="margin:0 0 10px">Before reading. Attempt an answer even if you have to guess — a failed attempt primes the reading.</div>'
+    + '<p class="qt" style="font-weight:600">'+md(q.q)+'</p>'
+    + '<textarea class="explain" id="pqtyped" placeholder="Your best attempt (optional, goes to Claude)" '+(pqRevealed?'disabled':'')+'>'+esc(pqRes.typed[pqIdx]||'')+'</textarea>';
+  if(!pqRevealed) h += '<div class="btnrow" style="margin-top:10px"><button class="primary" id="pqreveal">Reveal answer</button></div>';
+  else h += '<div class="fb ok" style="border-color:var(--accent);background:var(--hover)"><b>'+esc(q.concept||'Answer')+':</b> '+md(q.a)+'</div>'
+          + '<div class="grades" style="margin-top:12px"><button class="g-again" data-pg="miss">Missed</button><button class="g-hard" data-pg="partial">Partly</button><button class="g-good" data-pg="hit">Got it</button></div>';
+  return h+'</div>';
+}
+function wirePrequiz(){
+  const rv = $('#pqreveal'); if(rv) rv.onclick = ()=>{ const t=$('#pqtyped'); if(t && t.value.trim()) pqRes.typed[pqIdx]=t.value.trim(); pqRevealed=true; render(); };
+  $$('[data-pg]').forEach(b=>{ b.onclick=()=>{ pqRes.grades[pqIdx]=b.getAttribute('data-pg'); pqIdx++; pqRevealed=false; render(); }; });
+}
+
+/* ---------- learn ---------- */
+function renderCardLines(lines){
+  let h=''; let inList=false;
+  for(let i=0;i<lines.length;i++){
+    const ln = lines[i];
+    const m = ln.match(/^\s*[-*]\s+(.*)/);
+    if(m){ if(!inList){ h+='<ul>'; inList=true; } h+='<li>'+md(m[1])+'</li>'; }
+    else { if(inList){ h+='</ul>'; inList=false; } h += (i===0? '<div class="cl">'+md(ln)+'</div>' : '<div class="cl" style="margin-top:4px">'+md(ln)+'</div>'); }
+  }
+  if(inList) h+='</ul>';
+  return h;
+}
+function viewLearn(chId){
+  if(!chId){
+    let h = '<div class="card"><h2>Learn</h2>';
+    const lids = Object.keys(DATA.learn||{});
+    if(!lids.length) return h+'<div class="empty">Nothing ingested yet.</div></div>';
+    for(const id of lids){
+      const ch = DATA.learn[id];
+      h += '<div class="chaprow"><div class="t"><b>'+md(ch.title)+'</b><div class="meta">'
+        + ch.sections.map(s=>esc(s.name)).join(' · ')+'</div></div>'
+        + '<button class="primary" data-go="learn/'+id+'">Open</button></div>';
+    }
+    return h+'</div>';
+  }
+  const ch = DATA.learn[chId];
+  if(!ch) return '<div class="card">Unknown chapter: '+esc(chId)+'</div>';
+  let h = '<div class="card"><b style="font-size:18px">'+md(ch.title)+'</b>'
+        + (ch.tldr? '<div class="tldr" style="margin-top:12px">'+md(ch.tldr.replace(/^\*\*TL;DR:?\*\*\s*/,''))+'</div>':'')
+        + '<div style="color:var(--muted);font-size:13px;margin-top:10px">Study order that actually works: try the self-test questions first (bottom) → read only the cards you missed → drill the flashcards.</div>'
+        + (ch.hooks.length? '<div class="btnrow" style="margin-top:8px"><button data-jump="hooks">Jump to self-test ↓</button></div>':'')+'</div>';
+  ch.sections.forEach((sec, si)=>{
+    h += '<div class="card"><h2>'+esc(sec.name)+'</h2>';
+    sec.cards.forEach((cardObj, ci)=>{ h += '<div class="concept" id="card-'+si+'-'+ci+'">'+renderCardLines(cardObj.lines)+'</div>'; });
+    h += '</div>';
+  });
+  if(ch.hooks.length){
+    h += '<div class="card" id="hooks"><h2>🎯 Test yourself <span style="text-transform:none;letter-spacing:0">(click to reveal — attempt an answer first)</span></h2>';
+    h += '<div style="margin-bottom:6px"><button id="revealall" style="font-size:13px;padding:4px 12px">Reveal all</button></div>';
+    ch.hooks.forEach((hk,i)=>{ h += '<div class="hook" id="hk'+i+'"><div class="hq">'+md(hk.q)+'</div><div class="ha">'+md(hk.a)+'</div></div>'; });
+    h += '</div>';
+  }
+  return h;
+}
+function wireLearn(){
+  $$('.hook .hq').forEach(el=>{ el.onclick = ()=> el.parentElement.classList.toggle('open'); });
+  const ra = $('#revealall');
+  if(ra) ra.onclick = ()=>{
+    if(confirm('Revealing everything turns self-testing into re-reading — the least effective way to study.\n\nOnly do this after you have attempted every question. Reveal all?'))
+      $$('.hook').forEach(el=>el.classList.add('open'));
+  };
+}
+
+/* ---------- vocab / flashcards ---------- */
+let fcQueue = null, fcIdx = 0, fcFlipped = false, fcDone = 0;
+function viewVocab(sub){
+  if(sub==='browse'){
+    const s = srsAll();
+    let h = '<div class="card"><h2>Vocabulary — all terms</h2><table class="vocab-list">';
+    for(const c of vocabCards()){
+      const st = s[c.key];
+      const badge = st ? (st.due<=today()?'due':'next '+st.due)+(st.grad?' ✓':'') : 'new';
+      h += '<tr><td class="vt">'+md(c.term)+'</td><td>'+md(c.def)+'</td><td><span class="srs-badge">'+esc(badge)+'</span></td></tr>';
+    }
+    h += '</table></div><div class="btnrow"><button class="primary" data-go="vocab">Review due cards</button></div>';
+    return h;
+  }
+  if(!fcQueue){ fcQueue = srsQueue(); fcIdx = 0; fcDone = 0; fcFlipped = false; }
+  const remaining = fcQueue.length - fcIdx;
+  if(!remaining){
+    fcQueue = null;
+    const sc = srsCounts();
+    return '<div class="card fc"><div class="term">🎉 Session done</div><div class="def">'+fcDone+' cards reviewed. '
+      + (sc.due? sc.due+' still due (lapsed cards) — go again?' : 'Nothing due. Next reviews land as the intervals expire.')
+      + '</div><div class="hint" style="margin-top:22px"><button class="primary" data-go="vocab" data-reload="1">'+(sc.due?'Continue':'Refresh')+'</button> <button data-go="">Dashboard → sync</button></div></div>';
+  }
+  const c = fcQueue[fcIdx];
+  const st = srsAll()[c.key];
+  const p = FSRS.preview(st);
+  let h = '<div class="fcmeta">'+fcDone+' done · '+remaining+' left'+(st?(st.grad?' · graduated':' · '+((st.days||[]).length)+'/3 days'):' · <b>new card</b>')+'</div>';
+  h += '<div class="card fc" id="fc">'
+     + '<div class="chap">'+esc(c.chTitle||c.ch)+'</div>'
+     + '<div class="term">'+md(c.term)+'</div>'
+     + (fcFlipped ? '<div class="def">'+md(c.def)+'</div>' + deepdive(c) : '<div class="hint">Say the definition out loud — or type it below — then click / space to flip</div><textarea class="explain" id="fctyped" placeholder="type your definition (optional — makes the self-check honest)" style="max-width:520px;min-height:48px" onclick="event.stopPropagation()"></textarea>')
+     + '</div>';
+  if(fcFlipped){
+    h += '<div class="grades">'
+      + '<button class="g-again" data-g="again">Again<span class="ivl">now</span></button>'
+      + '<button class="g-hard" data-g="hard">Hard<span class="ivl">'+p.hard+'d</span></button>'
+      + '<button class="g-good" data-g="good">Good<span class="ivl">'+p.good+'d</span></button>'
+      + '<button class="g-easy" data-g="easy">Easy<span class="ivl">'+p.easy+'d</span></button>'
+      + '</div><div class="fcmeta" style="margin-top:10px">keys: space = flip · 1–4 = grade · FSRS scheduling, 90% retention target</div>';
+  }
+  return h;
+}
+function deepdive(c){
+  if(!c.card) return '';
+  const ch = DATA.learn[c.ch]; if(!ch) return '';
+  const sec = ch.sections[c.card[0]]; const cardObj = sec && sec.cards[c.card[1]];
+  if(!cardObj) return '';
+  return '<details class="deepdive"><summary>Concept card</summary><div class="concept">'+renderCardLines(cardObj.lines)+'</div></details>';
+}
+let fcTypedCache = '';
+function wireVocab(){
+  const fc = $('#fc');
+  if(fc && !fcFlipped) fc.onclick = (e)=>{ if(e.target && e.target.tagName==='TEXTAREA') return; const t=$('#fctyped'); fcTypedCache = t? t.value : ''; fcFlipped = true; render(); };
+  if(fcFlipped && fcTypedCache){ const d=$('#fc .def'); if(d) d.insertAdjacentHTML('afterend','<div class="hint" style="margin-top:10px">you wrote: <i>'+esc(fcTypedCache)+'</i></div>'); }
+  $$('.grades button').forEach(b=>{
+    b.onclick = ()=>{
+      const g = b.getAttribute('data-g'); const c = fcQueue[fcIdx];
+      srsGrade(c.key, g);
+      if(g==='again'){ fcQueue.push(c); }
+      fcIdx++; fcDone++; fcFlipped = false; fcTypedCache=''; render();
+    };
+  });
+}
+document.addEventListener('keydown', e=>{
+  if(!location.hash.startsWith('#vocab') || location.hash.includes('browse')) return;
+  if(e.target && e.target.tagName==='TEXTAREA' && e.code!=='Enter') return;
+  if(e.code==='Space' || (e.code==='Enter' && !fcFlipped)){ e.preventDefault(); if(!fcFlipped && fcQueue && fcIdx<fcQueue.length){ const t=$('#fctyped'); fcTypedCache = t? t.value : ''; fcFlipped=true; render(); } }
+  const map = {Digit1:'again', Digit2:'hard', Digit3:'good', Digit4:'easy'};
+  if(fcFlipped && map[e.code]){ const b = $('.grades [data-g='+map[e.code]+']'); if(b) b.click(); }
+});
+
+/* ---------- quiz (full diagnostic) ---------- */
+function viewQuiz(qid){
+  const quiz = DATA.quizzes[qid];
+  if(!quiz) return '<div class="card">Unknown quiz: '+esc(qid)+'</div>';
+  const draft = store.get(LSKEY(qid+':draft')) || {answers:{},flags:{},notes:{},confidence:{},orders:{}};
+  draft.confidence = draft.confidence||{}; draft.orders = draft.orders||{};
+  let h = '<div class="card"><b>'+md(quiz.title)+'</b><div style="color:var(--muted);font-size:14px;margin-top:4px">'
+        + quiz.questions.length+' questions · closed book · rate your confidence on each (guess / fairly sure / certain) · add a note to object to a question · you may submit a partial attempt — unanswered questions count as wrong</div></div>';
+  h += '<div class="card" id="quizform">';
+  for(const q of quiz.questions){
+    h += '<div class="q" data-n="'+q.n+'"><p class="qt"><span class="qn">'+q.n+'.</span>'+md(q.q)+'</p>';
+    if(isOrder(q)){ const ord = draft.orders[q.n] || shuffle(q.items.map((_,i)=>i)); draft.orders[q.n]=ord; h += renderOrder(q, 'ord'+q.n, ord); }
+    else h += renderOptions(q, 'q'+q.n, draft.answers[q.n]);
+    h += '<div class="qextras">'+renderConf(q.n, draft.confidence[q.n])
+       + '<input type="text" class="note" data-n="'+q.n+'" placeholder="objection / note (optional)" value="'+esc(draft.notes[q.n]||'')+'"></div></div>';
+  }
+  h += '<div class="submitbar"><span class="count" id="count"></span><button id="clear">Clear draft</button><button class="primary" id="submit">Submit</button></div></div>';
+  // only persist if there is something in it — rendering the page must not create a "draft in progress"
+  if(Object.keys(draft.answers).length || Object.keys(draft.orders).length) store.set(LSKEY(qid+':draft'), draft);
+  return h;
+}
+function collectDraft(qid){
+  const quiz = DATA.quizzes[qid];
+  const prev = store.get(LSKEY(qid+':draft')) || {};
+  const d = {answers:{},flags:{},notes:{},confidence:{},orders:{}, touched: prev.touched||{}};
+  for(const q of quiz.questions){
+    if(isOrder(q)){ const o = readOrder('ord'+q.n); if(o.length){ d.orders[q.n]=o; if(d.touched[q.n]) d.answers[q.n]=o; } }
+    else { const sel = $('input[name=q'+q.n+']:checked'); if(sel) d.answers[q.n]=sel.value; }
+    const cb = $('.conf [data-conf].on[data-n="'+q.n+'"]'); if(cb){ d.confidence[q.n]=+cb.getAttribute('data-conf'); if(d.confidence[q.n]===1) d.flags[q.n]='guess'; }
+    const nt = $('.note[data-n="'+q.n+'"]'); if(nt && nt.value.trim()) d.notes[q.n]=nt.value.trim();
+  }
+  return d;
+}
+function wireQuiz(qid){
+  const quiz = DATA.quizzes[qid];
+  const total = quiz.questions.length;
+  const update = () => {
+    const d = collectDraft(qid);
+    store.set(LSKEY(qid+':draft'), d);
+    const n = Object.keys(d.answers).length;
+    $('#count').textContent = n+' / '+total+' answered';
+    $('#submit').disabled = n < 1;
+  };
+  $$('[data-conf]').forEach(b=>{ b.onclick=()=>{ const n=b.getAttribute('data-n'); $$('[data-conf][data-n="'+n+'"]').forEach(x=>x.classList.toggle('on', x===b)); update(); }; });
+  for(const q of quiz.questions) if(isOrder(q)) wireOrder('ord'+q.n, ()=>{ const d = store.get(LSKEY(qid+':draft'))||{}; d.touched = d.touched||{}; d.touched[q.n]=true; store.set(LSKEY(qid+':draft'), d); update(); });
+  $('#quizform').addEventListener('change', update);
+  $('#quizform').addEventListener('input', update);
+  $('#clear').addEventListener('click', ()=>{ if(confirm('Clear all answers in this draft?')){ store.del(LSKEY(qid+':draft')); render(); } });
+  $('#submit').addEventListener('click', ()=>{
+    const d = collectDraft(qid);
+    const n = Object.keys(d.answers).length;
+    if(n < 1) return;
+    if(n < total && !confirm((total-n)+' questions are unanswered and will be scored wrong.\n\nSubmit this partial attempt? (You can also keep the draft and finish tomorrow.)')) return;
+    const result = { course: DATA.course.course, quiz: qid, date: today(), answers: d.answers, flags: d.flags, confidence: d.confidence, notes: d.notes, partial: n<total ? [n,total] : undefined };
+    // feed the daily queue: every answered question becomes a scheduled item
+    for(const q of quiz.questions){ if(d.answers[q.n]!=null) gradeItem(qid+'::'+q.n, answerCorrect(q, d.answers[q.n]), d.confidence[q.n]||2); }
+    logSession({id:'quiz-'+qid+'-'+nowIso().replace(/[-:T]/g,''), kind:'quiz', quiz: qid, start: nowIso(), end: nowIso(), items: quiz.questions.filter(q=>d.answers[q.n]!=null).map(q=>({quiz:qid, n:q.n, correct: answerCorrect(q, d.answers[q.n]), confidence: d.confidence[q.n]||null}))});
+    store.set(LSKEY(qid+':submitted'), result);
+    store.del(LSKEY(qid+':draft'));
+    location.hash = '#review/'+qid;
+  });
+  update();
+}
+
+/* ---------- review ---------- */
+function recordedMatches(local, recorded){
+  if(!local) return true;
+  if(!recorded) return false;
+  return JSON.stringify(local.answers)===JSON.stringify(recorded.answers);
+}
+function reviewBlob(qid, local){ return JSON.stringify(Object.assign({}, local, {explainBack: explainAll(qid)})); }
+function viewReview(qid){
+  const quiz = DATA.quizzes[qid];
+  if(!quiz) return '<div class="card">Unknown quiz: '+esc(qid)+'</div>';
+  const local = store.get(LSKEY(qid+':submitted'));
+  const recorded = latestResult(qid);
+  const res = local || recorded;
+  if(!res) return '<div class="card">No attempt found for '+esc(quiz.title)+'. <button data-go="quiz/'+qid+'" class="primary">Take it</button></div>';
+  const sc = grade(quiz, res.answers, res.flags);
+  const conf = res.confidence||{};
+  const confWrong = quiz.questions.filter(q=>conf[q.n]===3 && !answerCorrect(q,res.answers[q.n])).map(q=>q.n);
+  let h = '<div class="card"><h2>Result — '+md(quiz.title)+'</h2>'
+    + '<div class="big">'+sc.raw[0]+' / '+sc.raw[1]+'</div>'
+    + '<div style="color:var(--muted)">'+sc.weightedPct+'% tier-weighted · '+sc.flagged+' flagged as guesses'
+    + (res.partial? ' · <b class="note-ind">partial attempt ('+res.partial[0]+' of '+res.partial[1]+' answered)</b>':'')
+    + (local && !recordedMatches(local, recorded) ? ' · <b class="note-ind">not yet recorded — export below and give it to Claude</b>' : ' · recorded')+'</div>'
+    + (confWrong.length? '<div class="warnbox">Certain and wrong on Q'+confWrong.join(', Q')+' — broken mental models, not gaps. Those explanations matter most; write your own version below each.</div>':'')+'</div>';
+
+  h += '<div class="card bars"><h2>Sections</h2>';
+  for(const s of quiz.sections){
+    const [ok,tot] = sc.sections[s.id]; const pct = Math.round(ok/tot*100);
+    h += '<div class="brow"><span class="lbl">'+esc(s.id)+' — '+esc(s.name)+(s.tier===1?' ×2':'')+'</span><div class="track"><div class="fill" style="width:'+pct+'%"></div></div><span class="pct">'+ok+'/'+tot+' · '+pct+'%</span></div>';
+  }
+  h += '</div>';
+
+  if(local && !recordedMatches(local, recorded)){
+    h += '<div class="card"><h2>Export for Claude</h2><div class="exportbox" id="export">'+esc(reviewBlob(qid, local))+'</div>'
+      + '<div class="btnrow"><button class="primary" id="copy">Copy for Claude</button><button id="dl">Download results file</button></div>'
+      + '<div style="color:var(--muted);font-size:13px;margin-top:8px">Write your explanations for the misses first (they\'re included live), then paste the block to Claude and say "grade my answers".</div></div>';
+  }
+
+  h += '<div class="card"><h2>Answers — read every explanation on a miss, then say it back</h2>';
+  for(const q of quiz.questions){
+    const a = res.answers[q.n]; const ok = answerCorrect(q, a);
+    const flag = (res.flags||{})[q.n]; const note = (res.notes||{})[q.n]; const cf = conf[q.n];
+    const cls = ok ? (flag?'flag':'ok') : 'no';
+    const verdict = ok ? (flag ? '✓ correct (guess)' : '✓ correct') : '✗ yours: '+fmtAnswer(q,a)+(isOrder(q)?'':' · correct: '+q.answer);
+    h += '<div class="r-q"><p class="qt"><span class="qn">'+q.n+'.</span>'+md(q.q)+'</p>'
+      + '<div class="verdict '+cls+'">'+esc(verdict)+(cf? ' <span class="stat">'+['','guess','fairly sure','certain'][cf]+'</span>':'')+(cf===3&&!ok?' <span class="stat s">certain & wrong</span>':'')+'</div>'
+      + (ok? '' : '<div class="expl"><b>Correct:</b> '+md(correctText(q))+'</div>')
+      + (q.explain? '<div class="why">💡 '+md(q.explain)+'</div>':'')
+      + (ok? '' : '<textarea class="explain" data-eb="'+q.n+'" placeholder="In your own words: why is the correct answer right?">'+esc(explainText(qid, q.n))+'</textarea>')
+      + (function(){ const f = explainFeedback(qid, q.n); return f ? '<div class="fb '+(f.verdict==='ok'?'ok':'no')+'" style="margin-top:6px"><b>Claude on your explanation'+(f.verdict?' — '+esc(f.verdict):'')+':</b> '+md(f.note||'')+'</div>' : ''; })()
+      + (note? '<div class="expl note-ind">📝 your note: '+esc(note)+'</div>':'')
+      + '</div>';
+  }
+  h += '</div>';
+  return h;
+}
+function wireReview(qid){
+  $$('[data-eb]').forEach(ta=>{ ta.oninput = ()=>{ saveExplain(qid, ta.getAttribute('data-eb'), ta.value.trim()); const box=$('#export'); const local=store.get(LSKEY(qid+':submitted')); if(box && local) box.textContent = reviewBlob(qid, local); }; });
+}
+
+/* ---------- how to study ---------- */
+function viewHowTo(){
+  const secs = DATA.howto||[];
+  if(!secs.length) return '<div class="card">No study guide was built in — run build_app.py.</div>';
+  let h = '<div class="card howto"><b style="font-size:18px">How to study with this app</b>'
+        + '<div style="color:var(--muted);font-size:13px;margin-top:6px">Generated from the Coursewright skill\'s study guide, so every course carries the same method. Read once; the dashboard card is the daily checklist.</div>'
+        + '<div class="btnrow" style="margin-top:10px">'+secs.map((s,i)=>'<button style="font-size:13px;padding:4px 12px" data-jump="howto-'+i+'">'+esc(s.title)+'</button>').join('')+'</div></div>';
+  secs.forEach((s,i)=>{ h += '<div class="card howto" id="howto-'+i+'"><h2>'+esc(s.title)+'</h2>'+s.html+'</div>'; });
+  return h;
+}
+
+/* ---------- router ---------- */
+const NAV = [['','Dashboard'],['today','Today'],['learn','Learn'],['vocab','Vocab'],['howto','How to study']];
+function render(){
+  const hash = location.hash.replace(/^#/,'');
+  const [view, arg] = hash.split('/');
+  const main = $('#main');
+  if(view!=='vocab'){ fcQueue = null; fcFlipped = false; }
+  if(view!=='today'){ tq = null; tRetest = false; }
+  if(view!=='prequiz'){ pqRes = null; }
+  if(view==='quiz'){ main.innerHTML = viewQuiz(arg); if(DATA.quizzes[arg]) wireQuiz(arg); }
+  else if(view==='review'){ main.innerHTML = viewReview(arg); wireReview(arg); }
+  else if(view==='learn'){ main.innerHTML = viewLearn(arg); wireLearn(); }
+  else if(view==='vocab'){ main.innerHTML = viewVocab(arg); wireVocab(); }
+  else if(view==='today'){ main.innerHTML = viewToday(); wireToday(); }
+  else if(view==='prequiz'){ main.innerHTML = viewPrequiz(arg); wirePrequiz(); }
+  else if(view==='howto'){ main.innerHTML = viewHowTo(); }
+  else { main.innerHTML = viewDashboard(); wireDashboard(); }
+  wireCommon();
+  const navEl = $('#nav');
+  navEl.innerHTML = NAV.map(([r,label])=>'<button data-go="'+r+'" class="'+(view===r||(r===''&&!view)?'on':'')+'">'+label+'</button>').join('');
+  wireCommon(navEl);
+  if(view!=='today' && view!=='vocab') window.scrollTo(0,0);
+}
+function wireExport(boxSel, copySel, dlSel, nameFn){
+  const box = $(boxSel), cp = $(copySel), dl = $(dlSel);
+  if(box && cp) cp.onclick = ()=>{
+    const label = cp.textContent;
+    navigator.clipboard.writeText(box.textContent).then(
+      ()=>{ cp.textContent='Copied ✓'; setTimeout(()=>cp.textContent=label,1500); },
+      ()=>{ alert('Copy failed — select the block manually.'); });
+  };
+  if(box && dl) dl.onclick = ()=>{
+    const t = box.textContent;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([t],{type:'application/json'}));
+    a.download = nameFn(JSON.parse(t));
+    a.click(); URL.revokeObjectURL(a.href);
+  };
+}
+function wireCommon(scope){
+  $$('[data-go]', scope).forEach(b=>{
+    b.onclick = ()=>{
+      const target = '#'+b.getAttribute('data-go');
+      if(b.getAttribute('data-reload')) fcQueue = null;
+      if(location.hash === target) render(); else location.hash = target;
+    };
+  });
+  $$('[data-jump]', scope).forEach(b=>{ b.onclick = ()=>{ const el = document.getElementById(b.getAttribute('data-jump')); if(el) el.scrollIntoView({behavior:'smooth', block:'start'}); }; });
+  wireExport('#export', '#copy', '#dl', r=>'results-'+r.quiz+'-'+r.date+'.json');
+  wireExport('#syncexport', '#synccopy', '#syncdl', r=>'sync-'+r.course+'-'+r.date.slice(0,10)+'.json');
+}
+window.addEventListener('hashchange', render);
+
+if(!DATA){ $('#main').innerHTML = '<div class="card">No course data injected — run build_app.py.</div>'; }
+else {
+  $('#home-link').textContent = DATA.course.title;
+  $('#home-link').onclick = ()=>{ location.hash=''; };
+  $('#built').textContent = 'built '+DATA.builtAt;
+  document.title = DATA.course.title+' — Coursewright';
+  restoreAll();
+  render();
+}
+</script>
+</body>
+</html>

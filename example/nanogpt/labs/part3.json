@@ -1,0 +1,12 @@
+{
+ "chapter": "3", "title": "Prove the accumulation bug",
+ "goal": "Reproduce the gradient-accumulation normalization bug in the smallest possible setting, then fix it. Use a single `nn.Linear(16, 1)` and four examples with MSE loss. Compare the gradient from one batch of four against four accumulation steps of one example — first without the `1/N` scaling, then with it.",
+ "check": "Two printed gradient tensors that visibly disagree, and the same two agreeing to floating-point precision after one added division. State the factor they were off by, and predict what the same bug does to a clipped run.",
+ "hints": [
+  "Worked: `torch.manual_seed(0)`, `x = torch.randn(4, 16)`, `y = torch.randn(4, 1)`, `net = nn.Linear(16, 1)`. Path A: one forward on all four, `backward()`, save `net.weight.grad.clone()`. Path B: `zero_grad()`, then loop the four examples one at a time calling `backward()` each time.",
+  "Faded: the disagreement comes from MSE's `reduction='mean'`. In path A the mean is over four examples; in path B each loss is a mean over *one*, and accumulation sums them. Where does the missing 1/4 go?",
+  "Solo: after fixing it, reason about the interaction with gradient clipping. If gradients are N times too large and you clip the global norm to 1.0, what does the *loss curve* look like — and would you have noticed the bug at all?"
+ ],
+ "estimatedMinutes": 30,
+ "status": "pending"
+}
